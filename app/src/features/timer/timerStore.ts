@@ -6,7 +6,7 @@ import { recordSession } from "@/features/history/recordSession";
 import { playChime } from "@/lib/sound";
 import { showNotification } from "@/lib/notify";
 import { todayKey } from "@/lib/format";
-import { nextMode, remainingMs } from "./engine";
+import { modeAfterSkip, nextMode, remainingMs } from "./engine";
 import { durationMs, MODES, type ModeId } from "./modes";
 import { closeSegment, type OpenSegment, type RawSegment } from "./segments";
 
@@ -161,7 +161,7 @@ export const useTimerStore = create<TimerStore>()(
             breakActivityId: s.breakActivityId,
           });
         }
-        set(freshSession(nextMode(s.mode, s.focusDoneToday, settings.longBreakInterval)));
+        set(freshSession(modeAfterSkip(s.mode)));
       },
 
       setBreakActivity: (id) => set({ breakActivityId: id }),

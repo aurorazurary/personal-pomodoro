@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nextMode, remainingMs } from "./engine";
+import { modeAfterSkip, nextMode, remainingMs } from "./engine";
 
 describe("nextMode", () => {
   it("goes to a short break after focus, long break every Nth", () => {
@@ -16,6 +16,16 @@ describe("nextMode", () => {
   it("always returns to focus after a break", () => {
     expect(nextMode("short", 2, 4)).toBe("focus");
     expect(nextMode("long", 4, 4)).toBe("focus");
+  });
+});
+
+describe("modeAfterSkip", () => {
+  it("skipping focus never earns a long break, even right after one", () => {
+    expect(modeAfterSkip("focus")).toBe("short");
+  });
+  it("skipping a break returns to focus", () => {
+    expect(modeAfterSkip("short")).toBe("focus");
+    expect(modeAfterSkip("long")).toBe("focus");
   });
 });
 
