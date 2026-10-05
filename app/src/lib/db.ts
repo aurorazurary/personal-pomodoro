@@ -14,10 +14,15 @@ export interface PomodoroDB extends DBSchema {
     value: PhotoRecord;
     indexes: { studySessionId: string };
   };
+  /** Small app-level key/value data, e.g. the backup file handle. */
+  meta: {
+    key: string;
+    value: unknown;
+  };
 }
 
 const DB_NAME = "pomodoro";
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 
 let dbPromise: Promise<IDBPDatabase<PomodoroDB>> | null = null;
 
@@ -29,6 +34,9 @@ export function getDb(): Promise<IDBPDatabase<PomodoroDB>> {
       }
       if (oldVersion < 2) {
         db.createObjectStore("photos", { keyPath: "id" }).createIndex("studySessionId", "studySessionId");
+      }
+      if (oldVersion < 3) {
+        db.createObjectStore("meta");
       }
     },
   }));
@@ -48,4 +56,16 @@ export function onChange<T>(name: string, listener: (detail: ChangeDetail<T>) =>
   const handler = (e: Event) => listener((e as CustomEvent<ChangeDetail<T>>).detail);
   globalThis.addEventListener(name, handler);
   return () => globalThis.removeEventListener(name, handler);
+}
+
+export async function getMeta<T>(key: string): Promise<T | undefined> {
+  return (await (await getDb()).get("meta", key)) as T | undefined;
+}
+
+export async function setMeta(key: string, value: unknown): Promise<void> {
+  await (await getDb()).put("meta", value, key);
+}
+
+export async function deleteMeta(key: string): Promise<void> {
+  await (await getDb()).delete("meta", key);
 }

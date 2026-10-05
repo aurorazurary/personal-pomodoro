@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { NavLink, Outlet } from "react-router";
+import { BackupBanner } from "@/features/backup/components/BackupBanner";
+import { useAutoBackup } from "@/features/backup/useAutoBackup";
 import { SettingsDialog } from "@/features/settings/components/SettingsDialog";
 import { DocumentTitle } from "@/features/timer/components/DocumentTitle";
 import { useModeRouteSync } from "@/features/timer/hooks/useModeRouteSync";
@@ -11,6 +13,7 @@ import styles from "./AppLayout.module.css";
 export function AppLayout() {
   useTimerTicker();
   useModeRouteSync();
+  useAutoBackup();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const mode = useTimerStore((s) => s.mode);
 
@@ -49,6 +52,8 @@ export function AppLayout() {
           </button>
         </nav>
       </header>
+
+      <BackupBanner />
 
       <main className={styles.main}>
         <Outlet />

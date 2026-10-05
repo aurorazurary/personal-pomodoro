@@ -73,7 +73,12 @@ export function HistoryView() {
     if (!file) return;
     try {
       const r = await importSessions(file);
-      const extras = [r.photos && `${r.photos} photos`, r.places && `${r.places} new places`].filter(Boolean);
+      const extras = [
+        r.photos && `${r.photos} photos`,
+        r.places && `${r.places} new places`,
+        r.tasks && `${r.tasks} new tasks`,
+        r.settings && "your settings",
+      ].filter(Boolean);
       setMessage(`Imported ${r.sessions} sessions${extras.length ? ` and ${extras.join(" and ")}` : ""}.`);
     } catch (err) {
       setMessage(err instanceof Error ? err.message : "Import failed.");

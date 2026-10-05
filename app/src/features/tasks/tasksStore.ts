@@ -24,11 +24,16 @@ interface TasksStore {
   /** Credit one completed focus session to a task. */
   credit: (id: string) => void;
   clearFinished: () => void;
+  /**
+   * Merge tasks from a backup. Tasks you already have (same id) are kept as they are; new ones are
+   * appended. The backup's active task is used only if you have none. Returns how many were added.
+   */
+  importMany: (incoming: Task[], activeTaskId: string | null) => number;
 }
 
 export const useTasksStore = create<TasksStore>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       tasks: [],
       activeTaskId: null,
       add: (title, estimate) =>
@@ -61,6 +66,15 @@ export const useTasksStore = create<TasksStore>()(
           const activeTaskId = tasks.some((t) => t.id === s.activeTaskId) ? s.activeTaskId : null;
           return { tasks, activeTaskId };
         }),
+      importMany: (incoming, activeTaskId) => {
+        const { tasks, activeTaskId: current } = get();
+        const known = new Set(tasks.map((t) => t.id));
+        const added = incoming.filter((t) => !known.has(t.id));
+        const merged = [...tasks, ...added];
+        const active = current ?? (merged.some((t) => t.id === activeTaskId) ? activeTaskId : null);
+        set({ tasks: merged, activeTaskId: active });
+        return added.length;
+      },
     }),
     { name: "pomodoro.tasks", version: 1 },
   ),

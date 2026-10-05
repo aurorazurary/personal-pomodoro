@@ -3,6 +3,7 @@ import { getNotificationPermission } from "@/lib/notify";
 import { durationMs } from "@/features/timer/modes";
 import { useTimerStore } from "@/features/timer/timerStore";
 import { useSettingsStore, type Settings } from "../settingsStore";
+import { BackupSettings } from "@/features/backup/components/BackupSettings";
 import { NotificationSetting } from "./NotificationSetting";
 import styles from "./SettingsDialog.module.css";
 
@@ -100,9 +101,13 @@ export function SettingsDialog({ open, onClose }: Props) {
             Also save my device location (coordinates) with each session
           </label>
           <p className={styles.hint}>
-            Pick where you are from the location pin on the timer page. Everything stays in this browser; export it
-            from the History page.
+            Pick where you are from the location pin on the timer page. Everything is stored in this browser.
           </p>
+        </fieldset>
+
+        <fieldset className={styles.group}>
+          <legend>Backup</legend>
+          <BackupSettings />
         </fieldset>
 
         <div className={styles.actions}>
