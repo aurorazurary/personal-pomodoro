@@ -1,0 +1,565 @@
+# Developer Guide: Personal Pomodoro
+
+This guide explains how the app is put together: what each file does, how data flows and where it is stored, the main design decisions, and known limitations worth improving. For setup and a feature overview, see [README.md](README.md).
+
+**Contents**
+
+1. [Overview](#1-overview)
+2. [Tech stack](#2-tech-stack)
+3. [Architecture](#3-architecture)
+4. [File-by-file reference](#4-file-by-file-reference)
+5. [Data and storage](#5-data-and-storage)
+6. [Key flows](#6-key-flows)
+7. [UI and design system](#7-ui-and-design-system)
+8. [External services and browser APIs](#8-external-services-and-browser-apis)
+9. [Testing](#9-testing)
+10. [Performance notes](#10-performance-notes)
+11. [Known limitations and improvement ideas](#11-known-limitations-and-improvement-ideas)
+12. [How to extend](#12-how-to-extend)
+
+---
+
+## 1. Overview
+
+A single-page web app that runs entirely in the browser. There is **no backend server and no account**: all data lives in the browser on the user's machine.
+
+Pages (one route each):
+
+| Route | Page | What it shows |
+|---|---|---|
+| `/focus` | Focus | Timer + task list (estimates, editing, switching) |
+| `/short-break` | Short break | Timer + evidence-based relaxation activities |
+| `/long-break` | Long break | Timer + relaxation activities (different ordering) |
+| `/history` | History | Study sessions per day (with photos) + raw timer log, export/import |
+| `/places` | Places | Map of study places, pins shaded by total focus hours |
+
+`/` and unknown URLs redirect to the current timer mode's page.
+
+## 2. Tech stack
+
+| Concern | Choice | Why |
+|---|---|---|
+| Build / dev server | **Vite 8** | Fast dev server, simple config ([vite.config.ts](vite.config.ts)) |
+| UI | **React 19** + **TypeScript (strict)** | Component model; types document the data shapes |
+| Routing | **React Router 7** (`createBrowserRouter`) | One route per page; `/places` is lazy-loaded |
+| State | **Zustand 5** (+ `persist` middleware) | Small global stores; `persist` saves them to localStorage |
+| Durable log | **IndexedDB** via **idb** | Handles thousands of records and image blobs |
+| Backup file | **File System Access API** (Edge/Chrome) | Auto-written JSON file outside the browser's storage |
+| Map | **MapLibre GL** + **OpenFreeMap** vector tiles | Free, no API key; plain Positron/Dark styles |
+| Styling | **CSS Modules** + global design tokens | Scoped component styles; one place for colours/fonts |
+| Fonts | Fontsource (Fredoka, Nunito) | Self-hosted, no Google Fonts request |
+| Tests | **Vitest** (+ fake-indexeddb) | Unit tests for pure logic and the repository |
+
+Scripts ([package.json](package.json)):
+
+| Command | Does |
+|---|---|
+| `npm run dev` | Dev server on **http://localhost:5173** (port is pinned, see §5.4) |
+| `npm test` | Run unit tests once |
+| `npm run typecheck` | TypeScript check only |
+| `npm run build` | Type-check + production build into `dist/` |
+| `npm run preview` | Serve the production build on port 5173 |
+| `npm run demo:map` | Regenerate `test-data/map-demo.json` |
+
+## 3. Architecture
+
+### 3.1 Layers
+
+```mermaid
+flowchart TD
+  main[main.tsx] --> App[app/App.tsx<br/>router]
+  App --> Layout[app/AppLayout.tsx<br/>header, nav, settings, ticker]
+  Layout --> Pages[pages/*<br/>thin route components]
+  Pages --> Features[features/*<br/>timer · tasks · relax · history · photos · places · settings · backup]
+  Features --> Lib[lib/*<br/>framework-free helpers]
+  Features --> Stores[(Zustand stores<br/>localStorage)]
+  Features --> IDB[(IndexedDB<br/>sessions, photos)]
+  Lib --> IDB
+```
+
+Dependency rules (kept so far; worth keeping):
+
+- **pages** only compose features. They hold no logic.
+- **features** may import from other features' stores/types and from `lib/`, never from `pages/`.
+- **lib** is framework-free (no React stores, no feature imports), except `useColorScheme.ts` and `db.ts`, which imports feature *types* only.
+- **Pure logic** (no React, no storage) lives in its own files so it can be unit-tested: `engine.ts`, `segments.ts`, `estimate.ts`, `studySessions.ts`, `placeStats.ts`, `format.ts`.
+
+### 3.2 Where state lives
+
+| State | Store / location | Persisted? |
+|---|---|---|
+| Timer (mode, end time, segments…) | `useTimerStore` | localStorage `pomodoro.timer` |
+| Tasks + active task | `useTasksStore` | localStorage `pomodoro.tasks` |
+| Settings | `useSettingsStore` | localStorage `pomodoro.settings` |
+| Saved places (+ map position) | `usePlacesStore` | localStorage `pomodoro.places` |
+| Session log | IndexedDB `sessions` + in-memory cache (`useSessions`) | IndexedDB |
+| Photos | IndexedDB `photos` + in-memory cache (`usePhotos`) | IndexedDB |
+| Backup file handle | IndexedDB `meta` (`backupFileHandle`) | IndexedDB |
+| Backup preferences (include photos, last saved) | `useBackupStore` | localStorage `pomodoro.backup` |
+| UI-only state (dialogs open, "Show older" count…) | React `useState` | No |
+
+Small, frequently changing state is in localStorage (synchronous, easy). The growing log and binary photos are in IndexedDB.
+
+## 4. File-by-file reference
+
+Paths are relative to `app/`.
+
+### 4.1 Root
+
+| File | Role |
+|---|---|
+| [index.html](index.html) | HTML shell; mounts `#root` and loads `src/main.tsx` |
+| [vite.config.ts](vite.config.ts) | Vite + Vitest config: `@` → `src` alias, **pinned port 5173 (`strictPort`)**, MapLibre excluded from dep pre-bundling (its web worker breaks otherwise), chunk-size limit for the lazy map chunk |
+| [tsconfig.json](tsconfig.json) | Strict TS, `@/*` path alias, Vite + Node types |
+| [package.json](package.json) | Dependencies and scripts |
+| [README.md](README.md) | User-facing overview, run instructions, export format, sources |
+| `DeveloperGuide.md` | This file |
+| [scripts/make-map-demo.mjs](scripts/make-map-demo.mjs) | Generates the demo export: ~2,900 pomodoros over a year at 7 places (one per hour band + one unplaced); seeded PRNG so output is stable |
+| [test-data/map-demo.json](test-data/map-demo.json) | The generated demo file (import via History → Import). All ids start with `demo-` |
+| `../.claude/launch.json` | Dev-server configs for the Claude desktop preview (5173 main, 5199 throwaway test copy) |
+
+### 4.2 `src/` entry and app shell
+
+| File | Role |
+|---|---|
+| [src/main.tsx](src/main.tsx) | Entry: loads fonts, `tokens.css`, `global.css`, renders `<App/>` in StrictMode |
+| [src/vite-env.d.ts](src/vite-env.d.ts) | Vite type references (CSS modules, `import.meta`) |
+| [src/app/App.tsx](src/app/App.tsx) | Route table. All pages nest under `AppLayout`; a pathless child route carries the `errorElement`. `/places` is `lazy()`-loaded |
+| [src/app/AppLayout.tsx](src/app/AppLayout.tsx) | Header (brand, nav, Settings button), `<Outlet/>`, `SettingsDialog`. Mounts app-wide hooks: `useTimerTicker`, `useModeRouteSync`, `useAutoBackup`, `<DocumentTitle/>`, `<BackupBanner/>`; sets `<html data-mode>` for theme colours |
+| [src/app/RouteError.tsx](src/app/RouteError.tsx) | Friendly error card with Reload; detects "stale bundle" errors after an update |
+| `src/app/AppLayout.module.css` | Shell layout styles |
+
+### 4.3 `src/pages/`
+
+Thin wrappers; each composes `TimerView` or a feature view.
+
+| File | Composes |
+|---|---|
+| [FocusPage.tsx](src/pages/FocusPage.tsx) | `TimerView mode="focus"` + `TaskPanel` |
+| [ShortBreakPage.tsx](src/pages/ShortBreakPage.tsx) | `TimerView mode="short"` + `RelaxPanel` |
+| [LongBreakPage.tsx](src/pages/LongBreakPage.tsx) | `TimerView mode="long"` + `RelaxPanel` |
+| [HistoryPage.tsx](src/pages/HistoryPage.tsx) | `HistoryView` |
+| [PlacesPage.tsx](src/pages/PlacesPage.tsx) | `PlacesView` (lazy chunk, includes MapLibre) |
+
+### 4.4 `src/features/timer/`
+
+| File | Role |
+|---|---|
+| [modes.ts](src/features/timer/modes.ts) | **Mode registry** (`focus`, `short`, `long`): label, route path, which setting holds its duration, work/break kind. `modeFromPath`, `durationMs` |
+| [engine.ts](src/features/timer/engine.ts) | Pure rules: `nextMode` (long break every N focus sessions), `modeAfterSkip`, `remainingMs` |
+| [segments.ts](src/features/timer/segments.ts) | Pure helpers for **task segments** inside a focus session: close a segment, convert to ISO/minutes, sum per task, pick the task to credit (most time) |
+| [timerStore.ts](src/features/timer/timerStore.ts) | **The timer state machine** (Zustand, persisted). Actions: `start`, `pause`, `toggle`, `reset`, `setMode`, `complete`, `skip`, `switchTask`, `setBreakActivity`, `applyDurationChange`. Subscribes to the tasks store so changing the active task mid-session splits time |
+| [TimerView.tsx](src/features/timer/TimerView.tsx) | Shared timer card used by all three mode pages: tabs, ring, controls, location picker, current task, "earlier this session" |
+| `hooks/useNow.ts` | Re-renders every 250 ms while active; returns `Date.now()` |
+| `hooks/useRemaining.ts` | Live remaining ms for the current session |
+| `hooks/useTimerTicker.ts` | App-wide: calls `complete()` when `endAt` is reached (works on any page) |
+| `hooks/useModeRouteSync.ts` | Keeps URL and timer mode in sync (store is source of truth; first visit honours the URL if idle) |
+| `hooks/useKeyboardShortcuts.ts` | Space = start/pause, R = reset, S = skip (ignored in inputs/dialogs) |
+| `components/ModeTabs.tsx` | Focus / Short / Long tabs (sets mode + navigates) |
+| `components/TimerRing.tsx` | SVG progress ring + clock |
+| `components/TimerControls.tsx` | Reset / Start-Pause-Resume / Skip |
+| `components/DocumentTitle.tsx` | Countdown in the browser tab title; isolated so its ticks don't re-render the page |
+| `*.test.ts` | `engine.test.ts`, `segments.test.ts` |
+
+### 4.5 `src/features/tasks/`
+
+| File | Role |
+|---|---|
+| [tasksStore.ts](src/features/tasks/tasksStore.ts) | Tasks + `activeTaskId` (persisted). `add`, `remove`, `toggleFinished`, `update`, `setActive`, `credit`, `clearFinished`, `importMany` (restore: keeps yours, adds new) |
+| [estimate.ts](src/features/tasks/estimate.ts) | Pure: sessions left across open tasks + minutes incl. short breaks |
+| `components/TaskPanel.tsx` | Task card: form, list, "N sessions left · done around HH:MM" |
+| `components/TaskForm.tsx` | Add task with estimated sessions |
+| `components/TaskItem.tsx` | One task row: finish checkbox, title (click = make active / switch), `done/estimate` (click = edit), delete |
+| `components/TaskEditor.tsx` | Inline editor: title, sessions done, estimate (steppers) |
+| `components/Tasks.module.css` | Styles for the above |
+
+### 4.6 `src/features/relax/`
+
+| File | Role |
+|---|---|
+| [activities.ts](src/features/relax/activities.ts) | **Data file** of break activities: steps, optional breathing pattern, evidence level + citation + link, which break type it suits. `activitiesFor(mode)` orders them |
+| `components/RelaxPanel.tsx` | "Recharge" card on break pages; selecting an activity stores its id on the timer (logged with the break) |
+| `components/BreathingGuide.tsx` | Animated circle that follows a breathing pattern; respects reduced motion |
+
+### 4.7 `src/features/history/`
+
+| File | Role |
+|---|---|
+| [types.ts](src/features/history/types.ts) | **Data model** for the log: `SessionRecord`, `TaskSegment`, `TaskTime` (also the export shape) |
+| [sessionRepository.ts](src/features/history/sessionRepository.ts) | **Storage boundary** for the log (`SessionRepository` interface + IndexedDB implementation). Emits change events |
+| [recordSession.ts](src/features/history/recordSession.ts) | Builds a `SessionRecord` (segments, per-task time, place, optional GPS) and saves it in the background; returns the task to credit |
+| [useSessions.ts](src/features/history/useSessions.ts) | **In-memory cache** of the log shared by all pages; loads once, updates from change events |
+| [studySessions.ts](src/features/history/studySessions.ts) | Pure: groups the log into **study sessions** (continuous work on one task across pomodoros) |
+| [exportImport.ts](src/features/history/exportImport.ts) | `buildExportFile` (everything: sessions, derived study sessions, photos as data URLs optionally, places, tasks, settings); download export; import/merge (also restores a backup) |
+| `components/HistoryView.tsx` | Stats, export/import/clear, days (paginated) with study-session cards and a lazily built timer-log table |
+| `components/StudySessionCard.tsx` | One study session: task, time range, minutes, pomodoros, places, photos |
+| `*.test.ts` | `sessionRepository.test.ts`, `studySessions.test.ts` |
+
+### 4.8 `src/features/photos/`
+
+| File | Role |
+|---|---|
+| [types.ts](src/features/photos/types.ts) | `PhotoRecord` (blob + metadata, keyed to a study-session id) |
+| [photoRepository.ts](src/features/photos/photoRepository.ts) | IndexedDB access for photos; compresses on add; emits change events |
+| [usePhotos.ts](src/features/photos/usePhotos.ts) | In-memory cache grouped by study session; creates/revokes object URLs per card |
+| `components/PhotoStrip.tsx` | `AddPhotoButton` (camera icon when none) and `PhotoStrip` (thumbnails, small +, lightbox) |
+
+### 4.9 `src/features/places/`
+
+| File | Role |
+|---|---|
+| [placesStore.ts](src/features/places/placesStore.ts) | Saved places (`id`, `name`, optional `lat`/`lon`) + current place (persisted). `add`, `remove`, `select`, `setPosition`, `restorePosition` (Cancel), `importMany` |
+| [placeStats.ts](src/features/places/placeStats.ts) | Pure: focus hours per place and the **6 hour bands** (`TIERS`, `tierFor`) |
+| [formatHours.ts](src/features/places/formatHours.ts) | "3.5 h" / "45 min" formatting |
+| `components/PlacePicker.tsx` | Location pin dropdown on the timer page: pick / add / remove places |
+| `components/PlacesView.tsx` | Places page: legend, positioner banner, map, list with Set on map / Move |
+| `components/PlacePositioner.tsx` | Banner while placing: address search, current location, Cancel / Done |
+| `components/PlaceMap.tsx` | MapLibre map: fetches and simplifies the OpenFreeMap style, draws tier-coloured pins (lifted while placing), tooltips, click-to-place, drag, fit-to-pins, resize handling |
+| `*.module.css`, `placeStats.test.ts` | Styles, tests |
+
+### 4.10 `src/features/settings/`
+
+| File | Role |
+|---|---|
+| [settingsStore.ts](src/features/settings/settingsStore.ts) | `Settings` + defaults (persisted). `getSettings()` for non-React code |
+| `components/SettingsDialog.tsx` | Native `<dialog>`: durations, auto-start, sound, notifications, coordinates |
+| `components/NotificationSetting.tsx` | Asks permission when ticked; explains how to unblock in Edge; "Send a test" |
+
+### 4.11 `src/features/backup/`
+
+| File | Role |
+|---|---|
+| [backupStore.ts](src/features/backup/backupStore.ts) | Backup state machine: `init` (restore handle, check permission, request persistent storage), `chooseFile`, `allowAgain`, `backupNow`, debounced `schedule`, `stop`. Writes `buildExportFile()` to the chosen file |
+| [useAutoBackup.ts](src/features/backup/useAutoBackup.ts) | Mounted in the layout: runs `init` and schedules a backup on any change to sessions, photos, tasks, places or settings |
+| `components/BackupSettings.tsx` | Settings → Backup: choose/change/stop file, back up now, include photos, storage status |
+| `components/BackupBanner.tsx` | "Backups paused, allow access" banner after a browser restart |
+
+### 4.12 `src/lib/` (framework-free helpers)
+
+| File | Role |
+|---|---|
+| [db.ts](src/lib/db.ts) | **Opens the IndexedDB database** (`pomodoro`, v3) with migrations; typed change events (`added` / `removed` / `reset`); `getMeta`/`setMeta` for the `meta` store |
+| `persistentStorage.ts` | `navigator.storage.persist()` request + status |
+| `fileSystemAccess.d.ts` | Types for `showSaveFilePicker` and file-handle permissions (not in TypeScript's DOM lib yet) |
+| `format.ts` | `formatClock`, `formatMinutes`, `todayKey` (local date) |
+| `image.ts` | Downscale photos to ≤1600 px JPEG; blob ⇄ data URL |
+| `sound.ts` | End-of-timer chime via Web Audio (no audio file) |
+| `notify.ts` | Notification permission + show |
+| `location.ts` | Best-effort geolocation with timeout |
+| `geocode.ts` | Address search (OpenStreetMap Nominatim) |
+| `download.ts` | Save JSON as a download |
+| `useColorScheme.ts` | Tracks the OS light/dark preference |
+
+### 4.13 `src/styles/`
+
+| File | Role |
+|---|---|
+| [tokens.css](src/styles/tokens.css) | **Design tokens**: fonts, radii, shadows, colours per mode, tier colours, light/dark |
+| [global.css](src/styles/global.css) | Resets and shared classes: `.card`, `.btn`, `.btn-primary`, `.btn-soft`, `.btn-link`, `.input` |
+
+## 5. Data and storage
+
+### 5.1 Where data physically lives
+
+Nothing is sent to a server. Everything is stored **in the browser profile** that opened the app, under the app's **origin** (protocol + host + port, e.g. `http://localhost:5173`).
+
+| Storage | What | Size / type | Survives closing the browser? |
+|---|---|---|---|
+| **localStorage** | 5 small JSON blobs (timer, tasks, settings, places, backup preferences) | KBs, strings | Yes |
+| **IndexedDB** `pomodoro` | Session log + photos | MBs, structured + binary | Yes |
+| In-memory caches | Copies of the log and photos for fast rendering | RAM | No (rebuilt from IndexedDB) |
+
+This is **not** the HTTP cache: it is persistent site storage. It is lost when:
+
+- the user clears "Cookies and other site data" (or Edge is set to clear it on exit);
+- the app is used in InPrivate/Incognito (wiped when the window closes);
+- the browser evicts it under disk pressure (possible because the app does not yet request persistent storage; see §11);
+- the app is opened at a **different origin** (another port, `127.0.0.1` vs `localhost`, another browser or device), which can't see the data at all.
+
+Protections in place:
+
+- On startup the app calls `navigator.storage.persist()` so the browser won't evict data under disk pressure (Edge/Chrome may grant it silently or decline; Settings → Backup shows the result).
+- **Automatic backup file** (Settings → Backup, Edge/Chrome): a user-chosen JSON file rewritten ~2 s after any change. Survives clearing browser data.
+- **History → Export JSON** for a manual copy (any browser).
+
+### 5.2 localStorage keys
+
+All written through Zustand `persist` as `{ "state": {...}, "version": n }`.
+
+| Key | Version | Contents |
+|---|---|---|
+| `pomodoro.timer` | 2 | `mode`, `pausedRemainingMs`, `endAt` (epoch ms or null), `startedAt`, `focusDoneToday`, `day` (YYYY-MM-DD), `breakActivityId`, `segments[]`, `openSegment` |
+| `pomodoro.tasks` | 1 | `tasks[]` (`id`, `title`, `estimate`, `completed`, `finished`, `createdAt`), `activeTaskId` |
+| `pomodoro.settings` | 1 | `focus`, `short`, `long` (minutes), `longBreakInterval`, `autoStartBreaks`, `autoStartFocus`, `sound`, `notifications`, `recordCoordinates` |
+| `pomodoro.places` | 1 | `places[]` (`id`, `name`, `lat?`, `lon?`), `currentPlaceId` |
+| `pomodoro.backup` | 1 | `includePhotos`, `lastBackupAt` (status and file handle are re-derived on startup) |
+
+Version bumps: `pomodoro.timer` v1 → v2 added `segments`/`openSegment` (migrated with defaults). Settings merge over defaults, so new fields get default values automatically.
+
+### 5.3 IndexedDB
+
+Database **`pomodoro`**, version **3** ([src/lib/db.ts](src/lib/db.ts)):
+
+| Store | Key | Index | Value | Added in |
+|---|---|---|---|---|
+| `sessions` | `id` | `startedAt` | `SessionRecord` | v1 |
+| `photos` | `id` | `studySessionId` | `PhotoRecord` (includes the image `Blob`) | v2 |
+| `meta` | out-of-line key | none | Small values, e.g. `backupFileHandle` (a `FileSystemFileHandle`) | v3 |
+
+Writes go through repositories ([sessionRepository.ts](src/features/history/sessionRepository.ts), [photoRepository.ts](src/features/photos/photoRepository.ts)), which then fire window events:
+
+| Event | Detail | Effect on caches |
+|---|---|---|
+| `pomodoro:sessions-changed` | `added` (records) / `reset` | Insert in place / reload |
+| `pomodoro:photos-changed` | `added` / `removed` (ids) / `reset` | Regroup / reload |
+
+### 5.4 Why the port is pinned
+
+Browser storage and permissions (notifications, location) are per origin. If the dev server silently moved from 5173 to 5174 because 5173 was busy, the app would look empty and permissions would reset. `strictPort: true` makes it fail loudly instead.
+
+### 5.5 Data model
+
+```mermaid
+classDiagram
+  class SessionRecord {
+    id
+    mode: focus|short|long
+    status: completed|skipped
+    startedAt / endedAt (ISO)
+    plannedSeconds
+    activeSeconds
+    task: id,title (most time)
+    segments: TaskSegment[]
+    taskTime: TaskTime[]
+    location: placeId,label,lat?,lon?,accuracyM?
+    breakActivityId
+  }
+  class TaskSegment {
+    taskId / taskTitle
+    startedAt / endedAt
+    seconds / minutes
+  }
+  class StudySession {
+    id = firstRecordId#segmentIndex
+    taskId / taskTitle
+    startedAt / endedAt
+    focusSeconds
+    timerSessionIds[]
+    places[]
+  }
+  class PhotoRecord {
+    id
+    studySessionId
+    name / type / addedAt
+    blob
+  }
+  class Place {
+    id / name
+    lat? / lon?
+  }
+  class Task {
+    id / title
+    estimate / completed
+    finished
+  }
+  SessionRecord "1" o-- "*" TaskSegment
+  StudySession ..> SessionRecord : derived from
+  PhotoRecord --> StudySession : studySessionId
+  SessionRecord --> Place : location.placeId
+  TaskSegment --> Task : taskId
+```
+
+Notes:
+
+- **Timer session** = one pomodoro or break (stored). **Study session** = continuous work on one task, derived on the fly (not stored). Its id is `<first timer-session id>#<segment index>`, stable as long as records are not edited.
+- Records keep **copies** of task titles and place names (denormalised), so history stays readable after a task or place is deleted.
+- `segments`/`taskTime` exist only on focus records created after task switching was added; older records are handled by treating the whole session as one segment.
+
+### 5.6 Export / backup file format (v4)
+
+```text
+{
+  format: "personal-pomodoro.sessions",
+  version: 4,
+  exportedAt,
+  sessions: SessionRecord[],                 // the log
+  studySessions: [...],                      // derived, for reading only (ignored on import)
+  photos: [{ id, studySessionId, name, type, addedAt, dataUrl? }],
+  places: [{ id, name, lat?, lon? }],        // v3+
+  tasks: { tasks: Task[], activeTaskId },    // v4+
+  settings: Settings                         // v4+
+}
+```
+
+Import merges: sessions and photos with the same id are overwritten; places and tasks are added if new (yours are kept as they are; a place without a position gets one from the file); settings in the file replace current ones (unknown keys and wrong types are dropped). Older versions (2, 3) import fine; missing sections are skipped.
+
+## 6. Key flows
+
+### 6.1 Timer lifecycle
+
+```mermaid
+stateDiagram-v2
+  [*] --> Idle
+  Idle --> Running: start()
+  Running --> Paused: pause()
+  Paused --> Running: start()
+  Running --> Idle: reset()
+  Paused --> Idle: reset()
+  Running --> NextMode: endAt reached → complete()
+  Running --> NextMode: skip()
+  Paused --> NextMode: skip()
+  NextMode --> Idle: auto-start off
+  NextMode --> Running: auto-start on
+```
+
+- The timer stores an **end timestamp** (`endAt`), not a counter, so it stays accurate when the tab is in the background and survives reloads (on reload, an overdue session completes immediately, ending at `endAt`).
+- `useTimerTicker` (mounted once in the layout) checks every 250 ms and calls `complete()`.
+- `complete()` → `recordSession()` (async save) → credit the task with the most time → chime/notification → `nextMode()` (long break every N) → optional auto-start.
+- `skip()` logs a **skipped** record only if the session was started; it doesn't count toward totals. Skipping focus always goes to a short break (`modeAfterSkip`), so a skip can't trigger a second long break.
+- The **URL follows the store** (`useModeRouteSync`): when a session ends, the app navigates to the next mode's page.
+
+### 6.2 Task switching inside a focus session
+
+1. `start()` opens a segment for the active task.
+2. Changing the active task fires the tasks-store subscription → `switchTask()` closes the open segment and opens a new one.
+3. `pause()` closes the segment; resuming opens a new one (so pauses are excluded).
+4. On complete/skip, segments are converted to `segments[]` (with minutes) and summed into `taskTime[]`; the task with the most time gets the session credit.
+
+### 6.3 Study sessions
+
+`buildStudySessions(records, maxGapMs)` flattens all focus segments in time order and joins consecutive ones with the **same task** whose gap is ≤ `long break + 10 min`. A task change, or a longer gap, starts a new study session.
+
+### 6.4 Places map
+
+1. `timeByPlace()` sums focus `activeSeconds` per `location.placeId` (or per label for deleted places) → hours → band (`tierFor`).
+2. `PlaceMap` fetches the OpenFreeMap style JSON, hides every label except area names, recolours harsh black layers in dark mode, then draws HTML pin markers coloured `var(--tier-n)`.
+3. Placing (Set on map / Move): map click or pin drag calls `setPosition`; **Cancel** calls `restorePosition` with the position saved when placing started.
+
+### 6.5 Recording a place / coordinates
+
+The **current place** (timer page pin) is copied onto every new record. GPS coordinates are only requested if Settings → "Also save my device location" is on.
+
+### 6.6 Automatic backup
+
+```mermaid
+sequenceDiagram
+  participant U as User
+  participant App
+  participant FS as Backup file
+  U->>App: Settings → Choose backup file (click)
+  App->>FS: showSaveFilePicker → handle (saved in IndexedDB meta)
+  App->>FS: write buildExportFile()
+  Note over App: any change to sessions, photos, tasks, places or settings
+  App->>App: schedule() with a 2 s debounce
+  App->>FS: queryPermission granted → createWritable → write → close
+  Note over App: after a browser restart
+  App->>App: init() finds permission "prompt" → status needs-permission
+  App-->>U: banner "Backups paused, Allow"
+  U->>App: Allow (click)
+  App->>FS: requestPermission → write pending changes
+```
+
+## 7. UI and design system
+
+- **Tokens** in [tokens.css](src/styles/tokens.css): change colours/fonts there, not in components.
+- **Mode colours** (calm, low saturation; chosen from colour-psychology research): focus = dusty blue, short break = sage green, long break = lavender. `<html data-mode>` switches `--accent`/`--accent-soft`.
+- **Tier colours** `--tier-1…6`: one blue hue, light (few hours) → dark (many hours) in both themes. Validated as an ordinal ramp (monotone lightness, visible steps, lightest step ≥ 2:1 contrast on the card).
+- **Fonts**: Fredoka (headings, clock) + Nunito (body).
+- **Dark mode** follows the OS (`prefers-color-scheme`); there's no manual toggle yet.
+- **Accessibility so far**: semantic buttons, `aria-*` on tabs/toggles, visible focus rings, reduced-motion respected for animations, text views next to colour (map list, legend labels).
+
+## 8. External services and browser APIs
+
+| Service / API | Used for | When | Data sent |
+|---|---|---|---|
+| OpenFreeMap (`tiles.openfreemap.org`) | Map style, tiles, fonts | Opening Places | Map area being viewed |
+| OpenStreetMap Nominatim | Address search | Pressing Search while placing | The search text |
+| Geolocation API | Current location / session coordinates | Button press, or per session if enabled | Handled by the browser/OS |
+| Notifications API | Timer-end notification | Timer ends, if allowed | None (local) |
+| Web Audio | Chime | Timer ends, if enabled | None |
+| IndexedDB / localStorage | Storage | Always | None (local) |
+| File System Access API | Backup file | After changes, once a file is chosen | Written to the user's chosen local file |
+| Storage API (`persist`) | Ask not to evict data | App start | None |
+
+No analytics, accounts or API keys.
+
+## 9. Testing
+
+`npm test` runs 23 Vitest unit tests:
+
+| Test file | Covers |
+|---|---|
+| `lib/format.test.ts` | Clock and minutes formatting |
+| `timer/engine.test.ts` | Long-break rule, skip rule, remaining time |
+| `timer/segments.test.ts` | Segment closing, per-task totals, crediting |
+| `tasks/estimate.test.ts` | Sessions/minutes left |
+| `tasks/tasksStore.test.ts` | Restore merge: keeps your tasks, adds new, active-task rule |
+| `history/studySessions.test.ts` | Joining across breaks, splitting on switch/gap, old records |
+| `history/sessionRepository.test.ts` | IndexedDB add/list/clear (fake-indexeddb) |
+| `places/placeStats.test.ts` | Hour bands, per-place totals, deleted places |
+
+Not covered yet: React components, most store action sequences, export/import round-trip, map behaviour, the backup writer (verified manually in the browser, with an OPFS file handle standing in for the save dialog). Manual testing used `test-data/map-demo.json` on a throwaway port (`npm run dev -- --port 5199`) so real data isn't touched.
+
+## 10. Performance notes
+
+- The session log is read from IndexedDB **once per app visit**; new sessions are inserted into the in-memory copy (no re-read). Import/Clear trigger a reload.
+- History shows **14 days** first ("Show older" adds 30) and builds a day's timer-log table **only when opened**. With ~4,600 records: ~0.1–0.25 s to open (was ~3.7 s, 52k → ~700 DOM nodes).
+- Photos are loaded in one query and grouped; object URLs are created per visible card.
+- The countdown re-renders only small components (`DocumentTitle`, timer card); task/relax panels are passed as stable children.
+- `/places` and MapLibre (~290 kB gzipped) are lazy-loaded.
+
+## 11. Known limitations and improvement ideas
+
+Grouped by area, roughly most impactful first.
+
+**Data safety and storage**
+
+- **The live copy is still in one browser profile.** The backup file (Edge/Chrome) and Export cover recovery, but there's no sync between devices. Options: cloud sync (needs a backend or a service like Supabase/Firebase), or reading the backup file on startup to offer "restore from your backup?" when local data is empty.
+- The backup rewrites the **whole** file on each change (fine for years of sessions; with many photos it gets large). Writing photos as separate files via a directory handle would keep writes small.
+- After each browser restart the backup needs one click to re-allow (browser security rule); Edge's "Allow on every visit" option avoids it.
+- No automatic backup in Firefox/Safari (no File System Access API); a periodic "export reminder" would help there.
+- Restoring merges rather than replaces; there's no "replace everything with this backup" option.
+- Photos in the export/backup are base64 (about 33% larger). A `.zip` would be smaller.
+
+**Timer behaviour**
+
+- **Notifications/chime only work while a tab is open.** A service worker (PWA) could notify with the tab closed and allow "install as app".
+- **Multiple open tabs** each run a ticker and could both call `complete()`. A `BroadcastChannel` or a leader-tab lock would prevent double logging.
+- `focusDoneToday` resets at local midnight, and a session spanning midnight counts toward the new day.
+
+**Data model**
+
+- A pomodoro is credited **entirely** to the task with the most time; fractional credit (e.g. 0.6/0.4) would be more accurate.
+- The study-session gap rule (long break + 10 min) is a heuristic; it could be a setting.
+- Study-session ids depend on record ids and segment order. Editing or deleting records (not possible yet) would orphan photos.
+- No way to **edit or delete individual log entries** from History.
+- Place names are copied onto records; renaming a place doesn't update old records (no rename feature yet either).
+
+**UI / UX**
+
+- No manual light/dark toggle (follows the OS).
+- No undo for deleting a task or place.
+- History loads the **whole** log into memory; with years of data a paged IndexedDB query (by `startedAt` index) would scale better.
+- Analytics are minimal (today/total). Ideas from the original idea doc: focus trends, best times of day, place vs productivity.
+- Accessibility: not yet audited with a screen reader; map pins aren't keyboard-focusable (the list is the keyboard path).
+
+**Engineering**
+
+- No component/E2E tests (React Testing Library, Playwright).
+- No linting/formatting config (ESLint/Prettier) or CI.
+- The demo JSON (2.2 MB) is committed; it could be generated on demand instead.
+- Nominatim has a 1 request/second policy; a debounce and a custom User-Agent via a proxy would be needed for wider use.
+
+## 12. How to extend
+
+| Want to… | Do this |
+|---|---|
+| Add a page | Create `src/pages/XPage.tsx`, add a route in `src/app/App.tsx` (use `lazy` for heavy pages), add a nav link in `AppLayout`'s `navLinks` |
+| Add a timer mode | Add to `MODES` in `features/timer/modes.ts`, add a duration to `Settings` + defaults, create its page and route |
+| Add a break activity | Append to `RELAX_ACTIVITIES` in `features/relax/activities.ts` (add `breathing` phases for the animated guide) |
+| Change hour bands | Edit `TIERS` in `features/places/placeStats.ts`; colours in `--tier-*` (`styles/tokens.css`) |
+| Store the log elsewhere | Implement `SessionRepository` (and the photo repository) and swap the exported instances; keep firing change events so caches update |
+| Change an IndexedDB store | Bump `DB_VERSION` in `lib/db.ts` and add an `if (oldVersion < n)` migration step |
+| Change a persisted store's shape | Bump its `persist` `version` and add a `migrate` function |
+| Read the log in a new feature | `const { sessions } = useSessions()` (cached; no extra reads) |
+| Include new data in backups | Add it to `buildExportFile`/`importSessions` in `exportImport.ts`, bump `FORMAT_VERSION`, and subscribe its store in `useAutoBackup` |

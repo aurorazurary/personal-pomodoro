@@ -1,5 +1,7 @@
 # Personal Pomodoro
 
+> Developers: see [DeveloperGuide.md](DeveloperGuide.md) for file roles, architecture, storage and improvement ideas.
+
 A calm Pomodoro timer with a task list, a session log, and research-backed relaxation activities for breaks.
 
 ## Run it
@@ -35,6 +37,7 @@ src/
     relax/                 break activities (data file) + breathing guide
     history/               record types, repository, study-session grouping, export/import, history UI
     settings/              settings store + dialog
+    backup/                automatic backup file (File System Access API) + settings section + banner
   lib/                     framework-free helpers (IndexedDB, format, image, sound, notifications, location, download)
   styles/                  design tokens (colours, fonts, radii) + global styles
 ```
@@ -47,6 +50,16 @@ Rules of thumb: pages compose features; features don't import from pages; `lib/`
 - **New timer mode**: add it to `MODES` in `features/timer/modes.ts`, give it a duration setting, a page and a route.
 - **New break activity**: append to `RELAX_ACTIVITIES` in `features/relax/activities.ts`. Add `breathing` phases to get the animated guide.
 - **Different storage for the log** (file, server, sync): implement `SessionRepository` in `features/history/sessionRepository.ts` and swap the exported instance.
+
+## Backup
+
+Data lives in the browser (localStorage + IndexedDB), which is wiped if you clear site data. To keep a safe copy:
+
+- **Settings → Backup → Choose backup file…** (Edge/Chrome). Pick a file once, e.g. `Documents/pomodoro-backup.json`. The app rewrites it ~2 s after any change: finished sessions, tasks, places, photos (optional) and settings.
+- After a browser restart, Edge asks you to re-allow access: a banner offers **Allow** (choose "Allow on every visit" in Edge's prompt to skip this next time).
+- **Restore**: History → Import → pick the backup file. Sessions/photos are restored; tasks and places are added if missing; settings are replaced.
+- The app also asks the browser to keep its storage permanently (`navigator.storage.persist()`); Settings shows whether it agreed.
+- Firefox/Safari: no automatic file; use History → Export JSON.
 
 ## Test data
 
@@ -69,12 +82,12 @@ Two levels of "session":
 
 Switch task mid-session by clicking another task; each stretch of work is recorded as a segment with its own minutes. The session is credited to the task with the most time.
 
-Everything is stored in IndexedDB in the browser. History → **Export JSON** downloads (photos optional, as base64; saved places with map positions included):
+Everything is stored in IndexedDB in the browser. History → **Export JSON** downloads (photos optional, as base64; also includes places, tasks and settings, so it doubles as a full backup):
 
 ```json
 {
   "format": "personal-pomodoro.sessions",
-  "version": 3,
+  "version": 4,
   "exportedAt": "…",
   "sessions": [
     {
