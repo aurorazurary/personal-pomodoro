@@ -1,0 +1,22 @@
+.timer {
+  text-align: center;
+}
+
+.place {
+  margin-top: 14px;
+}
+
+.task {
+  margin: 6px 0 0;
+  color: var(--muted);
+}
+
+.task strong {
+  color: var(--text);
+}
+
+.earlier {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}

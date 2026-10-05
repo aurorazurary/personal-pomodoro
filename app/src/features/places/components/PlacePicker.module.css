@@ -1,0 +1,108 @@
+.root {
+  position: relative;
+  display: inline-block;
+}
+
+.trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  border-radius: var(--radius-pill);
+  color: var(--text);
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.trigger:hover,
+.trigger[aria-expanded="true"] {
+  background: var(--accent-soft);
+}
+
+.unset {
+  color: var(--muted);
+}
+
+.caret {
+  font-size: 0.7rem;
+  color: var(--muted);
+}
+
+.menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10;
+  width: min(300px, calc(100vw - 32px));
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--card);
+  box-shadow: var(--shadow-lg);
+  text-align: left;
+}
+
+.menu ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.option {
+  display: flex;
+  align-items: center;
+}
+
+.option > button:first-child {
+  flex: 1;
+  padding: 8px 10px;
+  border-radius: 10px;
+  text-align: left;
+}
+
+.option > button:first-child:hover {
+  background: var(--accent-soft);
+}
+
+.selected {
+  font-weight: 700;
+  background: var(--accent-soft);
+}
+
+.none {
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.remove {
+  padding: 4px 8px;
+  border-radius: var(--radius-pill);
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.remove:hover {
+  color: var(--text);
+  background: var(--accent-soft);
+}
+
+.add {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.add input {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.88rem;
+}
+
+.add button {
+  padding: 8px 14px;
+}

@@ -1,0 +1,10 @@
+.controls {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+}
+
+.main {
+  min-width: 128px;
+  font-size: 1.1rem;
+}

@@ -1,0 +1,123 @@
+.wrap {
+  position: relative;
+  height: min(420px, 60vh);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  font-family: var(--font-body);
+}
+
+.placing :global(.maplibregl-canvas-container) {
+  cursor: crosshair;
+}
+
+.pin {
+  position: relative;
+  width: 30px;
+  height: 40px;
+  cursor: pointer;
+}
+
+.pinSvg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.3));
+  transition: transform 0.15s;
+}
+
+.pin:hover .pinSvg {
+  transform: translateY(-2px);
+}
+
+/* The pin being placed: bigger, lifted 10px off the map, with a ground shadow at its tip. */
+.pinLifted {
+  width: 42px;
+  height: 66px; /* 56px pin + 10px lift; the element's bottom edge is the map point */
+  cursor: grab;
+}
+
+.pinLifted:active {
+  cursor: grabbing;
+}
+
+.pinLifted .pinSvg {
+  height: 56px;
+  transform: translateY(0);
+  filter: drop-shadow(0 6px 6px rgb(0 0 0 / 0.35));
+  animation: pin-lift 0.2s ease-out;
+}
+
+.pinLifted:hover .pinSvg {
+  transform: none;
+}
+
+.groundShadow {
+  position: absolute;
+  left: 50%;
+  bottom: -3px;
+  width: 22px;
+  height: 7px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(0 0 0 / 0.45), rgb(0 0 0 / 0));
+  pointer-events: none;
+}
+
+@keyframes pin-lift {
+  from {
+    transform: translateY(10px) scale(0.75);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pinLifted .pinSvg {
+    animation: none;
+  }
+}
+
+.tooltip {
+  pointer-events: none;
+}
+
+.tooltip :global(.maplibregl-popup-content) {
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--text);
+  box-shadow: var(--shadow-lg);
+  font-family: var(--font-body);
+  font-size: 0.85rem;
+  line-height: 1.4;
+}
+
+.tooltip :global(.maplibregl-popup-tip) {
+  display: none;
+}
+
+.band {
+  color: var(--muted);
+}
+
+/* Map controls in the app's style */
+.wrap :global(.maplibregl-ctrl-group) {
+  background: var(--card);
+  border: 1px solid var(--line);
+  box-shadow: none;
+}
+
+.wrap :global(.maplibregl-ctrl-group button + button) {
+  border-top-color: var(--line);
+}
+
+.wrap :global(.maplibregl-ctrl-attrib) {
+  background: color-mix(in srgb, var(--card) 85%, transparent);
+  color: var(--muted);
+  font-size: 0.68rem;
+}
+
+.wrap :global(.maplibregl-ctrl-attrib a) {
+  color: var(--muted);
+}

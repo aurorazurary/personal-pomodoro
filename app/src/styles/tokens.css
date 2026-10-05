@@ -1,0 +1,82 @@
+/*
+ * Design tokens.
+ * Palette: light, low-saturation cool tones. Research links blue/green and lighter, less saturated
+ * colours with calm; saturated reds with arousal. Each mode gets its own accent:
+ *   focus = dusty blue, short break = sage green, long break = soft lavender.
+ * Fonts: Fredoka (rounded, playful) for display text, Nunito (rounded, very readable) for body.
+ */
+:root {
+  --font-display: "Fredoka Variable", "Nunito Variable", system-ui, sans-serif;
+  --font-body: "Nunito Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  --radius-md: 14px;
+  --radius-lg: 22px;
+  --radius-pill: 999px;
+  --shadow-sm: 0 1px 3px rgb(30 50 70 / 0.1);
+  --shadow-lg: 0 12px 40px rgb(30 50 70 / 0.18);
+
+  --bg: #f2f6f8;
+  --card: #ffffff;
+  --text: #2c3a45;
+  --muted: #6b7b86;
+  --line: #dde6ec;
+  --warn: #b07a3a;
+
+  --focus: #4f7fa8;
+  --focus-soft: #e4edf5;
+  --short: #5a9479;
+  --short-soft: #e3f0e9;
+  --long: #7a76b8;
+  --long-soft: #ebeaf6;
+
+  --accent: var(--focus);
+  --accent-soft: var(--focus-soft);
+
+  /* Place-time bands (0–10 h … 500+ h): one hue, light → dark. Validated as an ordinal ramp on the card surface. */
+  --tier-1: #86b6ef;
+  --tier-2: #5598e7;
+  --tier-3: #2a78d6;
+  --tier-4: #1c5cab;
+  --tier-5: #104281;
+  --tier-6: #08264d;
+  --pin-outline: #ffffff;
+  color-scheme: light;
+}
+
+:root[data-mode="short"] {
+  --accent: var(--short);
+  --accent-soft: var(--short-soft);
+}
+
+:root[data-mode="long"] {
+  --accent: var(--long);
+  --accent-soft: var(--long-soft);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161d23;
+    --card: #1e272e;
+    --text: #e6edf2;
+    --muted: #93a3ae;
+    --line: #2e3a43;
+    --warn: #d9a465;
+
+    --focus: #6f9cc4;
+    --focus-soft: #23323f;
+    --short: #78b096;
+    --short-soft: #213430;
+    --long: #9894d0;
+    --long-soft: #2a2a40;
+
+    /* Same direction as light mode (few hours = light, many = dark); darkest step still clears 2.8:1 on the card. */
+    --tier-1: #eef5fe;
+    --tier-2: #cde2fb;
+    --tier-3: #9ec5f4;
+    --tier-4: #6da7ec;
+    --tier-5: #3987e5;
+    --tier-6: #256abf;
+    --pin-outline: #e6edf2;
+    color-scheme: dark;
+  }
+}

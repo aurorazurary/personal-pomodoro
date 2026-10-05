@@ -1,0 +1,51 @@
+.guide {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+}
+
+.stage {
+  position: relative;
+  width: 180px;
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+}
+
+.circle {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, var(--accent-soft), var(--accent));
+  opacity: 0.85;
+  transition-property: transform;
+  transition-timing-function: ease-in-out;
+}
+
+.label {
+  position: relative;
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  font-weight: 600;
+  color: var(--text);
+  background: color-mix(in srgb, var(--card) 80%, transparent);
+  padding: 2px 10px;
+  border-radius: var(--radius-pill);
+}
+
+.footer {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.cycles {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .circle {
+    transition: none;
+  }
+}

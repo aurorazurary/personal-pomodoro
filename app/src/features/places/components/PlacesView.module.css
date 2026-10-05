@@ -1,0 +1,163 @@
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.head h2 {
+  margin: 0;
+}
+
+.total {
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.legend {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin: 12px 0 14px;
+  padding: 0;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.legend li {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.glyph {
+  flex: none;
+}
+
+.hint {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.empty {
+  color: var(--muted);
+  text-align: center;
+  margin: 16px 0 0;
+}
+
+.rows {
+  list-style: none;
+  margin: 14px 0 0;
+  padding: 0;
+  display: grid;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 6px;
+  border-bottom: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.row:last-child {
+  border-bottom: 0;
+}
+
+.rowActive {
+  background: var(--accent-soft);
+}
+
+.name {
+  flex: 1;
+  text-align: left;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.name:disabled {
+  opacity: 1;
+  cursor: default;
+}
+
+.name:not(:disabled):hover {
+  text-decoration: underline;
+}
+
+.value {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.meta {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+/* Positioning banner */
+.positioner {
+  margin-bottom: 12px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: var(--accent-soft);
+  display: grid;
+  gap: 10px;
+}
+
+.positionerTitle {
+  margin: 0;
+}
+
+.search {
+  display: flex;
+  gap: 6px;
+}
+
+.search input {
+  flex: 1;
+  min-width: 0;
+  background: var(--card);
+}
+
+.results {
+  list-style: none;
+  margin: 0;
+  padding: 4px;
+  border-radius: 10px;
+  background: var(--card);
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+.results button {
+  width: 100%;
+  text-align: left;
+  padding: 6px 8px;
+  border-radius: 8px;
+  font-size: 0.85rem;
+}
+
+.results button:hover {
+  background: var(--accent-soft);
+}
+
+.status {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.positionerActions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.positionerButtons {
+  display: flex;
+  gap: 8px;
+}
