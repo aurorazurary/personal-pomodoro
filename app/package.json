@@ -1,7 +1,7 @@
 {
   "name": "personal-pomodoro",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "A calm Pomodoro timer with tasks, a session log, a study-place map and evidence-based break activities.",
   "author": "aurorazurary <aurorazurary@gmail.com>",
   "main": "electron/main.cjs",
