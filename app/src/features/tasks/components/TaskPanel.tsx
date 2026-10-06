@@ -1,5 +1,4 @@
-import { useSettingsStore } from "@/features/settings/settingsStore";
-import { estimateRemaining } from "../estimate";
+import { sessionsLeft } from "../estimate";
 import { useTasksStore } from "../tasksStore";
 import { TaskForm } from "./TaskForm";
 import { TaskItem } from "./TaskItem";
@@ -9,13 +8,7 @@ export function TaskPanel() {
   const tasks = useTasksStore((s) => s.tasks);
   const activeId = useTasksStore((s) => s.activeTaskId);
   const clearFinished = useTasksStore((s) => s.clearFinished);
-  const settings = useSettingsStore((s) => s.settings);
-
-  const { sessionsLeft, minutesLeft } = estimateRemaining(tasks, settings.focus, settings.short);
-  const finishAt = new Date(Date.now() + minutesLeft * 60_000).toLocaleTimeString([], {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  const left = sessionsLeft(tasks);
 
   return (
     <section className="card">
@@ -40,9 +33,9 @@ export function TaskPanel() {
         </ul>
       )}
 
-      {sessionsLeft > 0 && (
+      {left > 0 && (
         <p className={styles.summary}>
-          {sessionsLeft} session{sessionsLeft > 1 ? "s" : ""} left · done around {finishAt}
+          {left} session{left > 1 ? "s" : ""} left
         </p>
       )}
     </section>

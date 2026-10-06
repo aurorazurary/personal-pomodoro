@@ -195,8 +195,8 @@ Thin wrappers; each composes `TimerView` or a feature view.
 | File | Role |
 |---|---|
 | [tasksStore.ts](src/features/tasks/tasksStore.ts) | Tasks + `activeTaskId` (persisted). `add`, `remove`, `toggleFinished`, `update`, `setActive`, `credit`, `clearFinished`, `importMany` (restore: keeps yours, adds new) |
-| [estimate.ts](src/features/tasks/estimate.ts) | Pure: sessions left across open tasks + minutes incl. short breaks |
-| `components/TaskPanel.tsx` | Task card: form, list, "N sessions left · done around HH:MM" |
+| [estimate.ts](src/features/tasks/estimate.ts) | Pure: `sessionsLeft` across open tasks |
+| `components/TaskPanel.tsx` | Task card: form, list, "N sessions left" |
 | `components/TaskForm.tsx` | Add task with estimated sessions |
 | `components/TaskItem.tsx` | One task row: finish checkbox (asks "Mark as finished anyway?" when sessions are left; ticks straight away when all are done), title (click = make active / switch), `done/estimate` (click = edit), delete |
 | `components/TaskEditor.tsx` | Inline editor: title, sessions done, estimate (steppers) |
@@ -558,7 +558,7 @@ No analytics, accounts or API keys.
 | `lib/format.test.ts` | Clock and minutes formatting |
 | `timer/engine.test.ts` | Long-break rule, skip rule, remaining time |
 | `timer/segments.test.ts` | Segment closing, per-task totals, crediting |
-| `tasks/estimate.test.ts` | Sessions/minutes left |
+| `tasks/estimate.test.ts` | Sessions left |
 | `tasks/tasksStore.test.ts` | Restore merge: keeps your tasks, adds new, active-task rule |
 | `history/studySessions.test.ts` | Joining across breaks, splitting on switch/gap, old records |
 | `history/sessionRepository.test.ts` | IndexedDB add/list/clear, `renamePlace` relabels only that place's sessions (fake-indexeddb) |
