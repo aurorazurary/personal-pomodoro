@@ -16,6 +16,7 @@ This guide explains how the app is put together: what each file does, how data f
 10. [Performance notes](#10-performance-notes)
 11. [Known limitations and improvement ideas](#11-known-limitations-and-improvement-ideas)
 12. [How to extend](#12-how-to-extend)
+13. [Releasing a new version](#13-releasing-a-new-version)
 
 ---
 
@@ -81,6 +82,11 @@ flowchart TD
   Lib --> IDB
 ```
 
+The same `dist/` build runs in two hosts:
+
+- **Browser**: served by Vite (`npm run dev` / `npm run preview`) at `http://localhost:5173`.
+- **Desktop**: `electron/main.cjs` opens a window and serves `dist/` from `app://pomodoro` (§4.0). The React code doesn't know or care which host it's in; there is no preload script or Node access in the page.
+
 Dependency rules (kept so far; worth keeping):
 
 - **pages** only compose features. They hold no logic.
@@ -129,7 +135,7 @@ Notes:
 | File | Role |
 |---|---|
 | [index.html](index.html) | HTML shell; mounts `#root` and loads `src/main.tsx` |
-| [vite.config.ts](vite.config.ts) | Vite + Vitest config: `@` → `src` alias, **pinned port 5173 (`strictPort`)**, MapLibre excluded from dep pre-bundling (its web worker breaks otherwise), chunk-size limit for the lazy map chunk |
+| [vite.config.ts](vite.config.ts) | Vite + Vitest config: `@` → `src` alias, **pinned port 5173 (`strictPort`)**, MapLibre excluded from dep pre-bundling and its worker built as an ES module (`worker.format: "es"`, see §4.0), chunk-size limit for the lazy map chunk; `preview` also pinned to 5173 |
 | [tsconfig.json](tsconfig.json) | Strict TS, `@/*` path alias, Vite + Node types |
 | [package.json](package.json) | Dependencies and scripts |
 | [README.md](README.md) | User-facing overview, run instructions, export format, sources |
@@ -234,7 +240,7 @@ Thin wrappers; each composes `TimerView` or a feature view.
 | `components/PlacePicker.tsx` | Location pin dropdown on the timer page: pick / add / remove places |
 | `components/PlacesView.tsx` | Places page: legend, positioner banner, map, list with Set on map / Move |
 | `components/PlacePositioner.tsx` | Banner while placing: address search, current location, Cancel / Done |
-| `components/PlaceMap.tsx` | MapLibre map: fetches and simplifies the OpenFreeMap style, draws tier-coloured pins (lifted while placing), tooltips, click-to-place, drag, fit-to-pins, resize handling |
+| `components/PlaceMap.tsx` | MapLibre map: registers the bundled worker (`setWorkerUrl`), fetches and simplifies the OpenFreeMap style, draws tier-coloured pins (lifted while placing), tooltips, click-to-place, drag, fit-to-pins, resize handling |
 | `*.module.css`, `placeStats.test.ts` | Styles, tests |
 
 ### 4.10 `src/features/settings/`
@@ -281,7 +287,7 @@ Thin wrappers; each composes `TimerView` or a feature view.
 
 ### 5.1 Where data physically lives
 
-Nothing is sent to a server. Everything is stored **in the browser profile** that opened the app, under the app's **origin** (protocol + host + port, e.g. `http://localhost:5173`).
+Nothing is sent to a server. Everything is stored **in the browser profile** that opened the app, under the app's **origin** (protocol + host + port, e.g. `http://localhost:5173`). The desktop app is its own "browser profile": origin `app://pomodoro`, files under `%APPDATA%\Pomodoro` (kept on uninstall).
 
 | Storage | What | Size / type | Survives closing the browser? |
 |---|---|---|---|
@@ -518,7 +524,10 @@ No analytics, accounts or API keys.
 | `history/sessionRepository.test.ts` | IndexedDB add/list/clear (fake-indexeddb) |
 | `places/placeStats.test.ts` | Hour bands, per-place totals, deleted places |
 
-Not covered yet: React components, most store action sequences, export/import round-trip, map behaviour, the backup writer (verified manually in the browser, with an OPFS file handle standing in for the save dialog). Manual testing used `test-data/map-demo.json` on a throwaway port (`npm run dev -- --port 5199`) so real data isn't touched.
+Not covered yet: React components, most store action sequences, export/import round-trip, map behaviour, the backup writer (verified manually in the browser, with an OPFS file handle standing in for the save dialog). Manual testing used `test-data/map-demo.json` on a throwaway port (`npm run dev -- --port 5199`, or the production build with `npm run preview -- --port 5198`) so real data isn't touched.
+
+Desktop app checks: launch with a throwaway profile and remote debugging, e.g.
+`release/win-unpacked/Pomodoro.exe --remote-debugging-port=9333 --user-data-dir=<temp folder>`, then inspect the page through the Chrome DevTools Protocol (open `http://127.0.0.1:9333`, or `chrome://inspect` in Edge/Chrome). This is how routing, storage, the backup API, notifications and map rendering were verified in the packaged exe. **Always test the production build** (`npm run preview` or the exe) before a release: the empty-map bug only appeared there, not in the dev server.
 
 ## 10. Performance notes
 
@@ -543,7 +552,7 @@ Grouped by area, roughly most impactful first.
 
 **Timer behaviour**
 
-- **Notifications/chime only work while a tab is open.** A service worker (PWA) could notify with the tab closed and allow "install as app".
+- **Notifications/chime only work while the app is open** (a browser tab, or the desktop window). Browser: a service worker (PWA) could notify with the tab closed. Desktop: a tray icon that keeps the app running after the window closes (see Desktop app below).
 - **Multiple open tabs** each run a ticker and could both call `complete()`. A `BroadcastChannel` or a leader-tab lock would prevent double logging.
 - `focusDoneToday` resets at local midnight, and a session spanning midnight counts toward the new day.
 
@@ -590,3 +599,16 @@ Grouped by area, roughly most impactful first.
 | Change a persisted store's shape | Bump its `persist` `version` and add a `migrate` function |
 | Read the log in a new feature | `const { sessions } = useSessions()` (cached; no extra reads) |
 | Include new data in backups | Add it to `buildExportFile`/`importSessions` in `exportImport.ts`, bump `FORMAT_VERSION`, and subscribe its store in `useAutoBackup` |
+
+## 13. Releasing a new version
+
+1. Bump `"version"` in `package.json` (e.g. `1.0.0` → `1.1.0`); the exe names and installer use it.
+2. `npm test` and `npm run build` must pass.
+3. Check the production build: `npm run preview -- --port 5198` (Places map draws, no console errors).
+4. `npm run dist:win` → `release/Pomodoro-Setup-<version>.exe` and `release/Pomodoro-Portable-<version>.exe`.
+5. Smoke-test `release/win-unpacked/Pomodoro.exe` (timer, History, Places map, Settings → Backup).
+6. Commit, push, then publish:
+   `gh release create v<version> release/Pomodoro-Setup-<version>.exe release/Pomodoro-Portable-<version>.exe --title "Pomodoro <version>" --notes "<what changed>"`
+7. Update this guide and the README for anything that changed.
+
+Released so far: **v1.0.0** (first desktop release).
