@@ -1,10 +1,15 @@
 import { useEffect, useRef } from "react";
 import * as maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
+// MapLibre computes its worker's URL at runtime, so bundlers don't emit the file and production
+// builds can't draw tiles. Bundling it explicitly as a worker and passing its URL fixes that.
+import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import { useColorScheme } from "@/lib/useColorScheme";
 import { TIERS, type PlaceTime } from "../placeStats";
 import { formatHours } from "../formatHours";
 import styles from "./PlaceMap.module.css";
+
+maplibregl.setWorkerUrl(workerUrl);
 
 /** Used when no place has a position yet. */
 const DEFAULT_CENTER: [number, number] = [103.8198, 1.3521]; // Singapore (lon, lat)

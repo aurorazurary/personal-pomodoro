@@ -11,6 +11,8 @@ export default defineConfig({
   preview: { port: 5173, strictPort: true },
   // MapLibre loads its own web worker by a relative URL; Vite's dependency pre-bundling breaks it.
   optimizeDeps: { exclude: ["maplibre-gl"] },
+  // The MapLibre worker (see PlaceMap.tsx) imports shared chunks, which needs ES-module workers.
+  worker: { format: "es" },
   // The largest chunk is MapLibre (~290 kB gzipped), loaded only when the Places page opens.
   build: { chunkSizeWarningLimit: 1200 },
   resolve: {
