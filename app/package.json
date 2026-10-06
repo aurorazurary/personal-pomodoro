@@ -1,7 +1,10 @@
 {
   "name": "personal-pomodoro",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.0",
+  "description": "A calm Pomodoro timer with tasks, a session log, a study-place map and evidence-based break activities.",
+  "author": "aurorazurary <aurorazurary@gmail.com>",
+  "main": "electron/main.cjs",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -9,7 +12,10 @@
     "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "demo:map": "node scripts/make-map-demo.mjs"
+    "demo:map": "node scripts/make-map-demo.mjs",
+    "desktop": "vite build && electron .",
+    "dist:win": "vite build && electron-builder --win",
+    "icon": "node scripts/make-icon.mjs"
   },
   "dependencies": {
     "@fontsource-variable/fredoka": "^5.3.0",
@@ -26,9 +32,55 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.1.2",
+    "electron": "^44.5.1",
+    "electron-builder": "^26.15.3",
     "fake-indexeddb": "^6.2.5",
     "typescript": "^7.0.2",
     "vite": "^8.3.2",
     "vitest": "^5.0.3"
+  },
+  "build": {
+    "appId": "com.aurorazurary.pomodoro",
+    "productName": "Pomodoro",
+    "copyright": "Copyright © 2026 aurorazurary",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "build/icon.png",
+      "package.json",
+      "!node_modules/**/*"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "Pomodoro",
+      "artifactName": "Pomodoro-Setup-${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "Pomodoro-Portable-${version}.${ext}"
+    }
   }
 }

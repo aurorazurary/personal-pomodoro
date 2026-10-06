@@ -13,9 +13,28 @@ npm test           # unit tests (Vitest)
 npm run build      # type-check + production build into dist/
 ```
 
+## Desktop app (Windows)
+
+Download from the repo's **Releases** page:
+
+- `Pomodoro-Setup-<version>.exe`: installer (per-user, no admin; Start-menu and desktop shortcuts).
+- `Pomodoro-Portable-<version>.exe`: runs without installing.
+
+The exe isn't code-signed, so Windows SmartScreen may say "Windows protected your PC": click **More info → Run anyway**.
+
+The desktop app keeps its own data (in `%APPDATA%\Pomodoro`), separate from the browser version. To move data across: Export JSON in one, Import in the other (or point both at the same backup file).
+
+Build it yourself:
+
+```bash
+npm run desktop     # build the web app and open it in Electron
+npm run dist:win    # build release/Pomodoro-Setup-<version>.exe and Pomodoro-Portable-<version>.exe
+npm run icon        # regenerate build/icon.png
+```
+
 ## Stack
 
-Vite · React 19 · TypeScript (strict) · MapLibre GL + OpenFreeMap (map) · React Router (one route per timer mode) · Zustand (state, persisted to localStorage) · IndexedDB via `idb` (session log + photos) · CSS Modules · Vitest
+Vite · React 19 · TypeScript (strict) · MapLibre GL + OpenFreeMap (map) · Electron + electron-builder (Windows app) · React Router (one route per timer mode) · Zustand (state, persisted to localStorage) · IndexedDB via `idb` (session log + photos) · CSS Modules · Vitest
 
 ## Structure
 

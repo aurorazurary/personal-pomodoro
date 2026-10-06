@@ -21,7 +21,7 @@ This guide explains how the app is put together: what each file does, how data f
 
 ## 1. Overview
 
-A single-page web app that runs entirely in the browser. There is **no backend server and no account**: all data lives in the browser on the user's machine.
+A single-page web app that runs entirely in the browser, also packaged as a **Windows desktop app with Electron** (§4.0). There is **no backend server and no account**: all data lives on the user's machine.
 
 Pages (one route each):
 
@@ -49,6 +49,7 @@ Pages (one route each):
 | Styling | **CSS Modules** + global design tokens | Scoped component styles; one place for colours/fonts |
 | Fonts | Fontsource (Fredoka, Nunito) | Self-hosted, no Google Fonts request |
 | Tests | **Vitest** (+ fake-indexeddb) | Unit tests for pure logic and the repository |
+| Desktop app | **Electron 44** + **electron-builder** | Windows installer and portable exe from the same build |
 
 Scripts ([package.json](package.json)):
 
@@ -60,6 +61,9 @@ Scripts ([package.json](package.json)):
 | `npm run build` | Type-check + production build into `dist/` |
 | `npm run preview` | Serve the production build on port 5173 |
 | `npm run demo:map` | Regenerate `test-data/map-demo.json` |
+| `npm run desktop` | Build, then open the app in Electron |
+| `npm run dist:win` | Build `release/Pomodoro-Setup-<v>.exe` + `Pomodoro-Portable-<v>.exe` |
+| `npm run icon` | Regenerate `build/icon.png` |
 
 ## 3. Architecture
 
@@ -104,6 +108,22 @@ Small, frequently changing state is in localStorage (synchronous, easy). The gro
 
 Paths are relative to `app/`.
 
+### 4.0 Desktop app (Electron)
+
+| File | Role |
+|---|---|
+| [electron/main.cjs](electron/main.cjs) | Electron main process. Serves `dist/` from a custom **`app://pomodoro`** origin (standard + secure scheme, SPA fallback to `index.html`) so routing, storage and secure-context APIs work; single-instance lock (two windows would double-log sessions); `backgroundThrottling: false` so the timer stays on time when minimised; external links open in the default browser; permission handler allows only notifications, geolocation and file system; Windows app id for toast notifications |
+| [scripts/make-icon.mjs](scripts/make-icon.mjs) | Draws `build/icon.png` (512 px) with plain Node + zlib; electron-builder converts it to `.ico` |
+| `build/icon.png` | App icon (blue disc with a white timer-ring arc) |
+| `package.json` → `main`, `build` | Electron entry and electron-builder config: NSIS installer (per-user, choose folder, shortcuts) + portable exe, x64; only `dist/`, `electron/`, the icon and `package.json` are packed (`!node_modules`), so the app archive is ~1.7 MB |
+| `release/` (git-ignored) | Build output |
+
+Notes:
+
+- The desktop origin `app://pomodoro` is a **different origin** from `http://localhost:5173`, so the desktop app has its own storage (in `%APPDATA%\Pomodoro`). Uninstalling keeps it.
+- MapLibre's web worker must be bundled explicitly (`maplibre-gl-worker.mjs?worker&url` + `setWorkerUrl` in `PlaceMap.tsx`, `worker.format: "es"` in Vite). Without it, production builds (web and desktop) show an empty map.
+- Not code-signed (SmartScreen warning). A signing certificate would remove it.
+
 ### 4.1 Root
 
 | File | Role |
@@ -116,7 +136,7 @@ Paths are relative to `app/`.
 | `DeveloperGuide.md` | This file |
 | [scripts/make-map-demo.mjs](scripts/make-map-demo.mjs) | Generates the demo export: ~2,900 pomodoros over a year at 7 places (one per hour band + one unplaced); seeded PRNG so output is stable |
 | [test-data/map-demo.json](test-data/map-demo.json) | The generated demo file (import via History → Import). All ids start with `demo-` |
-| `../.claude/launch.json` | Dev-server configs for the Claude desktop preview (5173 main, 5199 throwaway test copy) |
+| `../.claude/launch.json` | Dev-server configs for the Claude desktop preview (5173 main, 5199 throwaway test copy, 5198 production preview) |
 
 ### 4.2 `src/` entry and app shell
 
@@ -542,6 +562,13 @@ Grouped by area, roughly most impactful first.
 - History loads the **whole** log into memory; with years of data a paged IndexedDB query (by `startedAt` index) would scale better.
 - Analytics are minimal (today/total). Ideas from the original idea doc: focus trends, best times of day, place vs productivity.
 - Accessibility: not yet audited with a screen reader; map pins aren't keyboard-focusable (the list is the keyboard path).
+
+**Desktop app**
+
+- "Use my current location" doesn't work in Electron on Windows (Chromium's location service needs a Google API key); choose places on the map or by address instead. A native Windows location bridge could fix it.
+- No auto-update yet (electron-builder + GitHub Releases `publish` config + `electron-updater` would add it).
+- No tray icon / "keep running in background when closed": closing the window quits (an overdue session completes on next launch).
+- Unsigned exe (SmartScreen warning); ~112 MB because Electron bundles Chromium.
 
 **Engineering**
 
