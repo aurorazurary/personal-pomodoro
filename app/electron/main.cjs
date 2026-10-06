@@ -4,7 +4,10 @@
 // - React Router needs real paths (/focus, /history…) with an index.html fallback;
 // - browser storage (localStorage, IndexedDB) and permissions are tied to a stable origin;
 // - a "secure" origin keeps APIs like the File System Access API (backup file) available.
-const { app, BrowserWindow, Menu, net, protocol, session, shell } = require("electron");
+//
+// System tray: closing the window hides it to the tray (notification area) so the timer keeps
+// running; the tray icon shows the countdown and can reopen the window, start/pause, or quit.
+const { app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, net, protocol, session, shell } = require("electron");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 
@@ -12,6 +15,7 @@ const SCHEME = "app";
 const HOST = "pomodoro";
 const ORIGIN = `${SCHEME}://${HOST}`;
 const DIST = path.join(__dirname, "..", "dist");
+const ICON = path.join(__dirname, "..", "build", "icon.png");
 
 protocol.registerSchemesAsPrivileged([
   { scheme: SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } },
@@ -21,6 +25,17 @@ protocol.registerSchemesAsPrivileged([
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 }
+
+/** @type {BrowserWindow | null} */
+let win = null;
+/** @type {Tray | null} */
+let tray = null;
+let quitting = false;
+/** Mirrors Settings → "Keep running in the tray when closed" (sent by the page). */
+let closeToTray = true;
+let trayHintShown = false;
+/** Latest timer status from the page: { mode, clock, running, progress } */
+let status = { mode: "Focus", clock: "", running: false, progress: -1 };
 
 /** Serve files from dist/, falling back to index.html for app routes (SPA). */
 function serveApp() {
@@ -35,8 +50,15 @@ function serveApp() {
   });
 }
 
+function showWindow() {
+  if (!win) return;
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+}
+
 function createWindow() {
-  const win = new BrowserWindow({
+  win = new BrowserWindow({
     width: 560,
     height: 900,
     minWidth: 380,
@@ -44,12 +66,13 @@ function createWindow() {
     title: "Pomodoro",
     backgroundColor: "#f2f6f8",
     autoHideMenuBar: true,
-    icon: path.join(__dirname, "..", "build", "icon.png"),
+    icon: ICON,
     webPreferences: {
+      preload: path.join(__dirname, "preload.cjs"),
       contextIsolation: true,
       sandbox: true,
       nodeIntegration: false,
-      // Keep the timer ticking on time while the window is minimised or hidden.
+      // Keep the timer ticking on time while the window is minimised or hidden in the tray.
       backgroundThrottling: false,
     },
   });
@@ -66,16 +89,81 @@ function createWindow() {
     }
   });
 
+  // Close button hides to the tray instead of quitting (unless turned off in Settings).
+  win.on("close", (event) => {
+    if (quitting || !closeToTray) return;
+    event.preventDefault();
+    win.hide();
+    if (!trayHintShown && tray) {
+      trayHintShown = true;
+      tray.displayBalloon({
+        iconType: "info",
+        title: "Pomodoro is still running",
+        content: "The timer keeps going in the tray. Click the icon to open it, or right-click → Quit.",
+      });
+    }
+  });
+  win.on("closed", () => {
+    win = null;
+  });
+
   void win.loadURL(`${ORIGIN}/`);
-  return win;
 }
 
-app.on("second-instance", () => {
-  const [win] = BrowserWindow.getAllWindows();
-  if (win) {
-    if (win.isMinimized()) win.restore();
-    win.focus();
+function trayTooltip() {
+  if (!status.clock) return "Pomodoro";
+  return `Pomodoro · ${status.mode} ${status.clock}${status.running ? "" : " (paused)"}`;
+}
+
+function rebuildTrayMenu() {
+  if (!tray) return;
+  tray.setToolTip(trayTooltip());
+  tray.setContextMenu(
+    Menu.buildFromTemplate([
+      { label: trayTooltip(), enabled: false },
+      { type: "separator" },
+      { label: "Open Pomodoro", click: showWindow },
+      {
+        label: status.running ? "Pause timer" : "Start timer",
+        click: () => win?.webContents.send("timer:toggle"),
+      },
+      { type: "separator" },
+      {
+        label: "Quit",
+        click: () => {
+          quitting = true;
+          app.quit();
+        },
+      },
+    ]),
+  );
+}
+
+function createTray() {
+  const image = nativeImage.createFromPath(ICON).resize({ width: 16, height: 16 });
+  tray = new Tray(image);
+  tray.on("click", showWindow);
+  rebuildTrayMenu();
+}
+
+// Messages from the page (see electron/preload.cjs and src/lib/desktop.ts).
+ipcMain.on("timer:status", (_event, next) => {
+  const changedLabel = next.running !== status.running || next.mode !== status.mode;
+  status = next;
+  if (tray) {
+    tray.setToolTip(trayTooltip());
+    if (changedLabel) rebuildTrayMenu();
   }
+  // Progress bar on the taskbar button: normal while running, paused (yellow) while paused, none when idle.
+  win?.setProgressBar(status.progress, { mode: status.progress < 0 ? "none" : status.running ? "normal" : "paused" });
+});
+ipcMain.on("settings:closeToTray", (_event, on) => {
+  closeToTray = Boolean(on);
+});
+
+app.on("second-instance", showWindow);
+app.on("before-quit", () => {
+  quitting = true;
 });
 
 app.whenReady().then(() => {
@@ -89,7 +177,9 @@ app.whenReady().then(() => {
   session.defaultSession.setPermissionCheckHandler((_wc, permission) => allowed.has(permission));
 
   serveApp();
+  createTray();
   createWindow();
 });
 
+// Only reached when close-to-tray is off (or on quit): then closing the window quits the app.
 app.on("window-all-closed", () => app.quit());

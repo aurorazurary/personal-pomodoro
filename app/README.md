@@ -15,6 +15,8 @@ npm run build      # type-check + production build into dist/
 
 ## Desktop app (Windows)
 
+Closing the window keeps Pomodoro running in the **system tray** (the icons by the clock): the timer keeps going and notifications still arrive. Click the tray icon to reopen; right-click for Start/Pause and **Quit**. The taskbar button shows the session's progress. Turn this off in Settings → "Keep running in the system tray when the window is closed".
+
 Download from the repo's **Releases** page:
 
 - `Pomodoro-Setup-<version>.exe`: installer (per-user, no admin; Start-menu and desktop shortcuts).
@@ -53,7 +55,8 @@ src/
     tasks/                 task store, estimate logic, task panel + inline task editor
     places/                saved places, location picker, time-by-place stats, map
     photos/                photo storage + upload strip for study sessions
-    relax/                 break activities (data file) + breathing guide
+    relax/                 break activities (data file), breathing guide, break log
+    desktop/               Electron-only bridge: tray/taskbar status, close-to-tray
     history/               record types, repository, study-session grouping, export/import, history UI
     settings/              settings store + dialog
     backup/                automatic backup file (File System Access API) + settings section + banner

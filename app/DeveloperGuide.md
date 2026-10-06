@@ -118,7 +118,10 @@ Paths are relative to `app/`.
 
 | File | Role |
 |---|---|
-| [electron/main.cjs](electron/main.cjs) | Electron main process. Serves `dist/` from a custom **`app://pomodoro`** origin (standard + secure scheme, SPA fallback to `index.html`) so routing, storage and secure-context APIs work; single-instance lock (two windows would double-log sessions); `backgroundThrottling: false` so the timer stays on time when minimised; external links open in the default browser; permission handler allows only notifications, geolocation and file system; Windows app id for toast notifications |
+| [electron/main.cjs](electron/main.cjs) | Electron main process. Serves `dist/` from a custom **`app://pomodoro`** origin (standard + secure scheme, SPA fallback to `index.html`) so routing, storage and secure-context APIs work; single-instance lock (two windows would double-log sessions); `backgroundThrottling: false` so the timer stays on time when minimised or hidden; **system tray**: closing the window hides it (unless turned off in Settings), the tray icon's tooltip/menu shows the countdown and offers Open / Start-Pause / Quit, and the taskbar button shows session progress; external links open in the default browser; permission handler allows only notifications, geolocation and file system; Windows app id for toast notifications |
+| [electron/preload.cjs](electron/preload.cjs) | The only page↔Electron bridge: exposes `window.pomodoroDesktop` with `setTimerStatus`, `onToggleTimer`, `setCloseToTray` (IPC channels `timer:status`, `timer:toggle`, `settings:closeToTray`). No Node access in the page |
+| [src/lib/desktop.ts](src/lib/desktop.ts) | Typed access to that bridge; `null` in a normal browser |
+| [src/features/desktop/DesktopSync.tsx](src/features/desktop/DesktopSync.tsx) | Desktop only: sends timer status (mode, clock, running, progress) to the tray/taskbar, applies the close-to-tray setting, and lets the tray menu start/pause the timer |
 | [scripts/make-icon.mjs](scripts/make-icon.mjs) | Draws `build/icon.png` (512 px) with plain Node + zlib; electron-builder converts it to `.ico` |
 | `build/icon.png` | App icon (blue disc with a white timer-ring arc) |
 | `package.json` → `main`, `build` | Electron entry and electron-builder config: NSIS installer (per-user, choose folder, shortcuts) + portable exe, x64; only `dist/`, `electron/`, the icon and `package.json` are packed (`!node_modules`), so the app archive is ~1.7 MB |
@@ -151,7 +154,7 @@ Notes:
 | [src/main.tsx](src/main.tsx) | Entry: loads fonts, `tokens.css`, `global.css`, renders `<App/>` in StrictMode |
 | [src/vite-env.d.ts](src/vite-env.d.ts) | Vite type references (CSS modules, `import.meta`) |
 | [src/app/App.tsx](src/app/App.tsx) | Route table. All pages nest under `AppLayout`; a pathless child route carries the `errorElement`. `/places` is `lazy()`-loaded |
-| [src/app/AppLayout.tsx](src/app/AppLayout.tsx) | Header (brand, nav, Settings button), `<Outlet/>`, `SettingsDialog`. Mounts app-wide hooks: `useTimerTicker`, `useModeRouteSync`, `useAutoBackup`, `<DocumentTitle/>`, `<BackupBanner/>`; sets `<html data-mode>` for theme colours |
+| [src/app/AppLayout.tsx](src/app/AppLayout.tsx) | Header (brand, nav, Settings button), `<Outlet/>`, `SettingsDialog`. Mounts app-wide hooks: `useTimerTicker`, `useModeRouteSync`, `useAutoBackup`, `<DocumentTitle/>`, `<DesktopSync/>`, `<BackupBanner/>`; sets `<html data-mode>` for theme colours (the timer page being viewed, else the running mode) |
 | [src/app/RouteError.tsx](src/app/RouteError.tsx) | Friendly error card with Reload; detects "stale bundle" errors after an update |
 | `src/app/AppLayout.module.css` | Shell layout styles |
 
@@ -162,8 +165,8 @@ Thin wrappers; each composes `TimerView` or a feature view.
 | File | Composes |
 |---|---|
 | [FocusPage.tsx](src/pages/FocusPage.tsx) | `TimerView mode="focus"` + `TaskPanel` |
-| [ShortBreakPage.tsx](src/pages/ShortBreakPage.tsx) | `TimerView mode="short"` + `RelaxPanel` |
-| [LongBreakPage.tsx](src/pages/LongBreakPage.tsx) | `TimerView mode="long"` + `RelaxPanel` |
+| [ShortBreakPage.tsx](src/pages/ShortBreakPage.tsx) | `TimerView mode="short"` + `RelaxPanel` (activities + break log) |
+| [LongBreakPage.tsx](src/pages/LongBreakPage.tsx) | `TimerView mode="long"` + `RelaxPanel` (activities + break log) |
 | [HistoryPage.tsx](src/pages/HistoryPage.tsx) | `HistoryView` |
 | [PlacesPage.tsx](src/pages/PlacesPage.tsx) | `PlacesView` (lazy chunk, includes MapLibre) |
 
@@ -174,14 +177,14 @@ Thin wrappers; each composes `TimerView` or a feature view.
 | [modes.ts](src/features/timer/modes.ts) | **Mode registry** (`focus`, `short`, `long`): label, route path, which setting holds its duration, work/break kind. `modeFromPath`, `durationMs` |
 | [engine.ts](src/features/timer/engine.ts) | Pure rules: `nextMode` (long break every N focus sessions), `modeAfterSkip`, `remainingMs` |
 | [segments.ts](src/features/timer/segments.ts) | Pure helpers for **task segments** inside a focus session: close a segment, convert to ISO/minutes, sum per task, pick the task to credit (most time) |
-| [timerStore.ts](src/features/timer/timerStore.ts) | **The timer state machine** (Zustand, persisted). Actions: `start`, `pause`, `toggle`, `reset`, `setMode`, `complete`, `skip`, `switchTask`, `setBreakActivity`, `applyDurationChange`. Subscribes to the tasks store so changing the active task mid-session splits time |
-| [TimerView.tsx](src/features/timer/TimerView.tsx) | Shared timer card used by all three mode pages: tabs, ring, controls, location picker, current task, "earlier this session" |
+| [timerStore.ts](src/features/timer/timerStore.ts) | **The timer state machine** (Zustand, persisted). Actions: `start`, `pause`, `toggle`, `reset`, `setMode`, `complete`, `skip`, `startMode` (start another mode, logging the session in progress as skipped), `switchTask`, `setBreakActivity`, `toggleBreakDone`, `setBreakNote`, `applyDurationChange`. Subscribes to the tasks store so changing the active task mid-session splits time |
+| [TimerView.tsx](src/features/timer/TimerView.tsx) | Shared timer card used by all three mode pages: tabs, ring, controls, location picker, current task, "earlier this session". If another mode's session is in progress the page is a **preview**: "Focus is running · 12:34 · Back to it" bar, full-duration ring, and a "Start <mode>" button (`startMode`) that says it ends the running session; keyboard shortcuts are off on preview pages (§6.8) |
 | `hooks/useNow.ts` | Re-renders every 250 ms while active; returns `Date.now()` |
 | `hooks/useRemaining.ts` | Live remaining ms for the current session |
 | `hooks/useTimerTicker.ts` | App-wide: calls `complete()` when `endAt` is reached (works on any page) |
-| `hooks/useModeRouteSync.ts` | Keeps URL and timer mode in sync (store is source of truth; first visit honours the URL if idle) |
-| `hooks/useKeyboardShortcuts.ts` | Space = start/pause, R = reset, S = skip (ignored in text fields/dialogs). Tracks which control was focused by mouse/touch: Space only operates a control reached with Tab; otherwise it's the timer shortcut, so a clicked checkbox or button can't be triggered by a later Space (see §6.7) |
-| `components/ModeTabs.tsx` | Focus / Short / Long tabs (sets mode + navigates) |
+| `hooks/useModeRouteSync.ts` | URL ↔ timer mode: opening a timer page switches the mode only if no session has been started; when the mode changes by itself (complete/skip/startMode) the app follows to that page (§6.8) |
+| `hooks/useKeyboardShortcuts.ts` | `useKeyboardShortcuts(enabled)`: only enabled on the page of the session in progress. Space = start/pause, R = reset, S = skip (ignored in text fields/dialogs). Tracks which control was focused by mouse/touch: Space only operates a control reached with Tab; otherwise it's the timer shortcut, so a clicked checkbox or button can't be triggered by a later Space (see §6.7) |
+| `components/ModeTabs.tsx` | Focus / Short / Long tabs. They only navigate; a coloured dot (pulsing while running) marks the mode whose session is in progress |
 | `components/TimerRing.tsx` | SVG progress ring + clock |
 | `components/TimerControls.tsx` | Reset / Start-Pause-Resume / Skip |
 | `components/DocumentTitle.tsx` | Countdown in the browser tab title; isolated so its ticks don't re-render the page |
@@ -204,15 +207,16 @@ Thin wrappers; each composes `TimerView` or a feature view.
 | File | Role |
 |---|---|
 | [activities.ts](src/features/relax/activities.ts) | **Data file** of break activities: steps, optional breathing pattern, evidence level + citation + link, which break type it suits. `activitiesFor(mode)` orders them |
-| `components/RelaxPanel.tsx` | "Recharge" card on break pages; selecting an activity stores its id on the timer (logged with the break) |
+| [breakLog.ts](src/features/relax/breakLog.ts) | **Break log** options (all relaxation activities + everyday extras: water, snack, talked to someone, tidied up, phone), `toBreakLog()` turning ticked ids + note into what's stored on the record |
+| `components/RelaxPanel.tsx` | Break pages: "Recharge" activities (opening one stores its id with the current break) and a **"What did you do?"** card: tick what you did + optional note (140 chars), saved with the break when it ends or is skipped. On a preview page activities are browsable but logging is disabled |
 | `components/BreathingGuide.tsx` | Animated circle that follows a breathing pattern; respects reduced motion |
 
 ### 4.7 `src/features/history/`
 
 | File | Role |
 |---|---|
-| [types.ts](src/features/history/types.ts) | **Data model** for the log: `SessionRecord`, `TaskSegment`, `TaskTime` (also the export shape) |
-| [sessionRepository.ts](src/features/history/sessionRepository.ts) | **Storage boundary** for the log (`SessionRepository` interface + IndexedDB implementation). Emits change events |
+| [types.ts](src/features/history/types.ts) | **Data model** for the log: `SessionRecord` (incl. `breakLog` on breaks), `TaskSegment`, `TaskTime` (also the export shape) |
+| [sessionRepository.ts](src/features/history/sessionRepository.ts) | **Storage boundary** for the log (`SessionRepository` interface + IndexedDB implementation): `add`, `list`, `importMany`, `renamePlace`, `clear`. Emits change events |
 | [recordSession.ts](src/features/history/recordSession.ts) | Builds a `SessionRecord` (segments, per-task time, place, optional GPS) and saves it in the background; returns the task to credit |
 | [useSessions.ts](src/features/history/useSessions.ts) | **In-memory cache** of the log shared by all pages; loads once, updates from change events |
 | [studySessions.ts](src/features/history/studySessions.ts) | Pure: groups the log into **study sessions** (continuous work on one task across pomodoros) |
@@ -234,11 +238,13 @@ Thin wrappers; each composes `TimerView` or a feature view.
 
 | File | Role |
 |---|---|
-| [placesStore.ts](src/features/places/placesStore.ts) | Saved places (`id`, `name`, optional `lat`/`lon`) + current place (persisted). `add`, `remove`, `select`, `setPosition`, `restorePosition` (Cancel), `importMany` |
+| [placesStore.ts](src/features/places/placesStore.ts) | Saved places (`id`, `name`, optional `lat`/`lon`) + current place (persisted). `add`, `remove`, `select`, `rename` (rejects empty/duplicate names), `setPosition`, `restorePosition` (Cancel), `importMany` |
+| [renamePlace.ts](src/features/places/renamePlace.ts) | Renames a place everywhere: the store and the name copied onto its past sessions (`sessionRepository.renamePlace`) |
+| `components/PlaceNameEditor.tsx` | Inline rename box (Enter saves, Escape cancels, shows "already have a place called…") |
 | [placeStats.ts](src/features/places/placeStats.ts) | Pure: focus hours per place and the **6 hour bands** (`TIERS`, `tierFor`) |
 | [formatHours.ts](src/features/places/formatHours.ts) | "3.5 h" / "45 min" formatting |
-| `components/PlacePicker.tsx` | Location pin dropdown on the timer page: pick / add / remove places |
-| `components/PlacesView.tsx` | Places page: legend, positioner banner, map, list with Set on map / Move |
+| `components/PlacePicker.tsx` | Location pin dropdown on the timer page: pick / add / rename (✎) / remove places |
+| `components/PlacesView.tsx` | Places page: legend, positioner banner, map, list with Rename / Set on map / Move |
 | `components/PlacePositioner.tsx` | Banner while placing: address search, current location, Cancel / Done |
 | `components/PlaceMap.tsx` | MapLibre map: registers the bundled worker (`setWorkerUrl`), fetches and simplifies the OpenFreeMap style, draws tier-coloured pins (lifted while placing), tooltips, click-to-place, drag, fit-to-pins, resize handling |
 | `*.module.css`, `placeStats.test.ts` | Styles, tests |
@@ -314,13 +320,13 @@ All written through Zustand `persist` as `{ "state": {...}, "version": n }`.
 
 | Key | Version | Contents |
 |---|---|---|
-| `pomodoro.timer` | 2 | `mode`, `pausedRemainingMs`, `endAt` (epoch ms or null), `startedAt`, `focusDoneToday`, `day` (YYYY-MM-DD), `breakActivityId`, `segments[]`, `openSegment` |
+| `pomodoro.timer` | 3 | `mode`, `pausedRemainingMs`, `endAt` (epoch ms or null), `startedAt`, `focusDoneToday`, `day` (YYYY-MM-DD), `breakActivityId`, `breakDone[]`, `breakNote`, `segments[]`, `openSegment` |
 | `pomodoro.tasks` | 1 | `tasks[]` (`id`, `title`, `estimate`, `completed`, `finished`, `createdAt`), `activeTaskId` |
-| `pomodoro.settings` | 1 | `focus`, `short`, `long` (minutes), `longBreakInterval`, `autoStartBreaks`, `autoStartFocus`, `sound`, `notifications`, `recordCoordinates` |
+| `pomodoro.settings` | 1 | `focus`, `short`, `long` (minutes), `longBreakInterval`, `autoStartBreaks`, `autoStartFocus`, `sound`, `notifications`, `recordCoordinates`, `closeToTray` (desktop) |
 | `pomodoro.places` | 1 | `places[]` (`id`, `name`, `lat?`, `lon?`), `currentPlaceId` |
 | `pomodoro.backup` | 1 | `includePhotos`, `lastBackupAt` (status and file handle are re-derived on startup) |
 
-Version bumps: `pomodoro.timer` v1 → v2 added `segments`/`openSegment` (migrated with defaults). Settings merge over defaults, so new fields get default values automatically.
+Version bumps: `pomodoro.timer` v1 → v2 added `segments`/`openSegment`, v3 added `breakDone`/`breakNote` (migrated with defaults). Settings merge over defaults, so new fields get default values automatically.
 
 ### 5.3 IndexedDB
 
@@ -359,6 +365,7 @@ classDiagram
     taskTime: TaskTime[]
     location: placeId,label,lat?,lon?,accuracyM?
     breakActivityId
+    breakLog: done[id,title], note (breaks)
   }
   class TaskSegment {
     taskId / taskTitle
@@ -442,7 +449,7 @@ stateDiagram-v2
 - `useTimerTicker` (mounted once in the layout) checks every 250 ms and calls `complete()`.
 - `complete()` → `recordSession()` (async save) → credit the task with the most time → chime/notification → `nextMode()` (long break every N) → optional auto-start.
 - `skip()` logs a **skipped** record only if the session was started; it doesn't count toward totals. Skipping focus always goes to a short break (`modeAfterSkip`), so a skip can't trigger a second long break.
-- The **URL follows the store** (`useModeRouteSync`): when a session ends, the app navigates to the next mode's page.
+- The **URL follows the store** when the timer moves on by itself (`useModeRouteSync`): when a session ends, the app navigates to the next mode's page. Browsing to another timer page never stops a session in progress (§6.8).
 
 ### 6.2 Task switching inside a focus session
 
@@ -501,6 +508,23 @@ As a second safety net, ticking a task that still has sessions left shows an inl
 
 Verified with real input events in headless Edge via CDP (`Input.dispatchMouseEvent` / `Input.dispatchKeyEvent`); synthetic `element.click()` / `dispatchEvent` can't reproduce focus behaviour.
 
+### 6.8 Browsing timer pages without stopping the timer
+
+| Situation | Opening another timer page… | Start on that page… |
+|---|---|---|
+| Nothing started (`startedAt === null`) | switches the timer to that mode (nothing to lose) | starts it |
+| A session is running or paused | shows a **preview**; the session keeps going; tab dot + "Focus is running · 12:34 · Back to it" | `startMode(mode)`: logs the session in progress as **skipped**, then starts this mode |
+
+Theme colours follow the page you're looking at; the browser tab title and tray keep showing the running session. Keyboard shortcuts only work on the running session's page, so R/S can't reset or skip it from a preview.
+
+### 6.9 Break log
+
+During a break, ticks and the note live in the timer store (`breakDone`, `breakNote`, persisted, so a reload keeps them). When the break completes or is skipped, `recordSession` stores `breakLog: { done: [{ id, title }], note }` on the record (titles copied so history stays readable), and the next session starts with an empty log. History's timer log shows them in the "Task / activity" column.
+
+### 6.10 Renaming a place
+
+`renamePlace(id, name)` updates the place in the store and rewrites `location.label` on that place's past session records, then resets the in-memory log cache. History, the map, study sessions and exports all show the new name. Names are unique (case-insensitive).
+
 ## 7. UI and design system
 
 - **Tokens** in [tokens.css](src/styles/tokens.css): change colours/fonts there, not in components.
@@ -527,7 +551,7 @@ No analytics, accounts or API keys.
 
 ## 9. Testing
 
-`npm test` runs 23 Vitest unit tests:
+`npm test` runs 27 Vitest unit tests:
 
 | Test file | Covers |
 |---|---|
@@ -537,7 +561,8 @@ No analytics, accounts or API keys.
 | `tasks/estimate.test.ts` | Sessions/minutes left |
 | `tasks/tasksStore.test.ts` | Restore merge: keeps your tasks, adds new, active-task rule |
 | `history/studySessions.test.ts` | Joining across breaks, splitting on switch/gap, old records |
-| `history/sessionRepository.test.ts` | IndexedDB add/list/clear (fake-indexeddb) |
+| `history/sessionRepository.test.ts` | IndexedDB add/list/clear, `renamePlace` relabels only that place's sessions (fake-indexeddb) |
+| `relax/breakLog.test.ts` | Break log: titles, unknown ids dropped, empty → null, note length cap |
 | `places/placeStats.test.ts` | Hour bands, per-place totals, deleted places |
 
 Not covered yet: React components (including the Space-vs-focused-control behaviour, verified manually with real input in headless Edge, §6.7), most store action sequences, export/import round-trip, map behaviour, the backup writer (verified manually in the browser, with an OPFS file handle standing in for the save dialog). Manual testing used `test-data/map-demo.json` on a throwaway port (`npm run dev -- --port 5199`, or the production build with `npm run preview -- --port 5198`) so real data isn't touched.
@@ -563,12 +588,13 @@ Grouped by area, roughly most impactful first.
 - The backup rewrites the **whole** file on each change (fine for years of sessions; with many photos it gets large). Writing photos as separate files via a directory handle would keep writes small.
 - After each browser restart the backup needs one click to re-allow (browser security rule); Edge's "Allow on every visit" option avoids it.
 - No automatic backup in Firefox/Safari (no File System Access API); a periodic "export reminder" would help there.
+- The break log can only be filled in during the break; there's no way to edit it afterwards from History.
 - Restoring merges rather than replaces; there's no "replace everything with this backup" option.
 - Photos in the export/backup are base64 (about 33% larger). A `.zip` would be smaller.
 
 **Timer behaviour**
 
-- **Notifications/chime only work while the app is open** (a browser tab, or the desktop window). Browser: a service worker (PWA) could notify with the tab closed. Desktop: a tray icon that keeps the app running after the window closes (see Desktop app below).
+- **Notifications/chime only work while the app is open** (a browser tab, or the desktop window). Browser: a service worker (PWA) could notify with the tab closed. Desktop: closing the window keeps it running in the system tray (on by default).
 - **Multiple open tabs** each run a ticker and could both call `complete()`. A `BroadcastChannel` or a leader-tab lock would prevent double logging.
 - `focusDoneToday` resets at local midnight, and a session spanning midnight counts toward the new day.
 
@@ -592,7 +618,8 @@ Grouped by area, roughly most impactful first.
 
 - "Use my current location" doesn't work in Electron on Windows (Chromium's location service needs a Google API key); choose places on the map or by address instead. A native Windows location bridge could fix it.
 - No auto-update yet (electron-builder + GitHub Releases `publish` config + `electron-updater` would add it).
-- No tray icon / "keep running in background when closed": closing the window quits (an overdue session completes on next launch).
+- The tray needs a Quit (tray menu) to really exit; with "Keep running in the system tray" off, closing quits and an overdue session completes on next launch.
+- Tray menu Start/Pause controls the current mode only; there's no "start break" from the tray.
 - Unsigned exe (SmartScreen warning); ~112 MB because Electron bundles Chromium.
 
 **Engineering**

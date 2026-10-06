@@ -22,6 +22,10 @@ interface TimerState {
   day: string;
   /** Relaxation activity picked during the current break. */
   breakActivityId: string | null;
+  /** Break log: ids of activities ticked as done during the current break. */
+  breakDone: string[];
+  /** Break log: free-text note for the current break. */
+  breakNote: string;
   /** Focus mode: finished stretches of work on a task this session. */
   segments: RawSegment[];
   /** Focus mode: the stretch currently running, if any. */
@@ -38,6 +42,13 @@ interface TimerActions {
   complete: () => void;
   /** Move on early. Logged as "skipped" if the session had been started; doesn't count toward focus totals. */
   skip: () => void;
+  /**
+   * Start `mode`. If it's the current mode this is just start(). Otherwise the session in progress
+   * (if any) is logged as skipped, and `mode` starts fresh. Used by Start on another timer's page.
+   */
+  startMode: (mode: ModeId) => void;
+  toggleBreakDone: (id: string) => void;
+  setBreakNote: (note: string) => void;
   /** The active task changed. While a focus session runs, this starts a new segment. */
   switchTask: () => void;
   setBreakActivity: (id: string | null) => void;
@@ -53,9 +64,35 @@ const freshSession = (mode: ModeId) => ({
   endAt: null,
   startedAt: null,
   breakActivityId: null,
+  breakDone: [] as string[],
+  breakNote: "",
   segments: [],
   openSegment: null,
 });
+
+type TimerSnapshot = Pick<
+  TimerState,
+  "mode" | "startedAt" | "endAt" | "pausedRemainingMs" | "segments" | "openSegment" | "breakActivityId" | "breakDone" | "breakNote"
+>;
+
+/** Log the session in progress as skipped (if it was ever started). */
+function logSkipped(s: TimerSnapshot): void {
+  if (s.startedAt === null) return;
+  const now = Date.now();
+  const planned = durationMs(s.mode, getSettings());
+  recordSession({
+    mode: s.mode,
+    status: "skipped",
+    startedAt: s.startedAt,
+    endedAt: now,
+    plannedMs: planned,
+    activeMs: planned - remainingMs(s.endAt, s.pausedRemainingMs, now),
+    segments: closeSegment(s.segments, s.openSegment, now),
+    breakActivityId: s.breakActivityId,
+    breakDone: s.breakDone,
+    breakNote: s.breakNote,
+  });
+}
 
 function openSegmentNow(at: number): OpenSegment {
   const task = selectActiveTask(useTasksStore.getState());
@@ -121,6 +158,8 @@ export const useTimerStore = create<TimerStore>()(
           activeMs: planned,
           segments: closeSegment(s.segments, s.openSegment, endedAt),
           breakActivityId: s.breakActivityId,
+          breakDone: s.breakDone,
+          breakNote: s.breakNote,
         });
 
         let focusDoneToday = s.day === todayKey() ? s.focusDoneToday : 0;
@@ -146,25 +185,25 @@ export const useTimerStore = create<TimerStore>()(
 
       skip: () => {
         const s = get();
-        const settings = getSettings();
-        const now = Date.now();
-        if (s.startedAt !== null) {
-          const planned = durationMs(s.mode, settings);
-          recordSession({
-            mode: s.mode,
-            status: "skipped",
-            startedAt: s.startedAt,
-            endedAt: now,
-            plannedMs: planned,
-            activeMs: planned - remainingMs(s.endAt, s.pausedRemainingMs, now),
-            segments: closeSegment(s.segments, s.openSegment, now),
-            breakActivityId: s.breakActivityId,
-          });
-        }
+        logSkipped(s);
         set(freshSession(modeAfterSkip(s.mode)));
       },
 
+      startMode: (mode) => {
+        const s = get();
+        if (mode !== s.mode) {
+          logSkipped(s);
+          set(freshSession(mode));
+        }
+        get().start();
+      },
+
       setBreakActivity: (id) => set({ breakActivityId: id }),
+
+      toggleBreakDone: (id) =>
+        set((s) => ({ breakDone: s.breakDone.includes(id) ? s.breakDone.filter((x) => x !== id) : [...s.breakDone, id] })),
+
+      setBreakNote: (note) => set({ breakNote: note }),
 
       applyDurationChange: (previousMs) => {
         const s = get();
@@ -175,10 +214,12 @@ export const useTimerStore = create<TimerStore>()(
     }),
     {
       name: "pomodoro.timer",
-      version: 2,
-      migrate: (persisted) => ({ segments: [], openSegment: null, ...(persisted as object) }) as unknown as TimerStore,
-      partialize: ({ mode, pausedRemainingMs, endAt, startedAt, focusDoneToday, day, breakActivityId, segments, openSegment }) => ({
-        mode, pausedRemainingMs, endAt, startedAt, focusDoneToday, day, breakActivityId, segments, openSegment,
+      version: 3,
+      // v2 added task segments, v3 the break log; fill in defaults for older saved state.
+      migrate: (persisted) =>
+        ({ segments: [], openSegment: null, breakDone: [], breakNote: "", ...(persisted as object) }) as unknown as TimerStore,
+      partialize: ({ mode, pausedRemainingMs, endAt, startedAt, focusDoneToday, day, breakActivityId, breakDone, breakNote, segments, openSegment }) => ({
+        mode, pausedRemainingMs, endAt, startedAt, focusDoneToday, day, breakActivityId, breakDone, breakNote, segments, openSegment,
       }),
     },
   ),

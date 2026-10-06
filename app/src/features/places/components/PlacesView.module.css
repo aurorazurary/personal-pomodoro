@@ -161,3 +161,9 @@
   display: flex;
   gap: 8px;
 }
+
+.rowActions {
+  display: flex;
+  gap: 12px;
+  white-space: nowrap;
+}

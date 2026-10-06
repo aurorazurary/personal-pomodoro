@@ -43,6 +43,8 @@ export interface SessionRecord {
     lon?: number;
     accuracyM?: number;
   } | null;
-  /** Relaxation activity chosen during a break, if any. */
+  /** Relaxation activity whose guide was open during a break, if any. */
   breakActivityId: string | null;
+  /** Breaks only: what the user logged as done during the break, plus an optional note. */
+  breakLog?: { done: { id: string; title: string }[]; note: string | null };
 }

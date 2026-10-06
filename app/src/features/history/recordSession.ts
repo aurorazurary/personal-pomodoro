@@ -1,6 +1,7 @@
 import { getCoordinates } from "@/lib/location";
 import { selectCurrentPlace, usePlacesStore } from "@/features/places/placesStore";
 import { getSettings } from "@/features/settings/settingsStore";
+import { toBreakLog } from "@/features/relax/breakLog";
 import type { ModeId } from "@/features/timer/modes";
 import { primaryTask, summariseTaskTime, toTaskSegments, type RawSegment } from "@/features/timer/segments";
 import { sessionRepository } from "./sessionRepository";
@@ -15,6 +16,9 @@ export interface FinishedSession {
   activeMs: number;
   segments: RawSegment[];
   breakActivityId: string | null;
+  /** Breaks: ids ticked as done and the note. */
+  breakDone: string[];
+  breakNote: string;
 }
 
 /**
@@ -29,6 +33,7 @@ export function recordSession(s: FinishedSession): SessionRecord["task"] {
   const task = taskTime ? primaryTask(taskTime) : null;
   const place = selectCurrentPlace(usePlacesStore.getState());
   const wantCoords = getSettings().recordCoordinates;
+  const breakLog = isFocus ? null : toBreakLog(s.breakDone, s.breakNote);
 
   void (async () => {
     try {
@@ -45,6 +50,7 @@ export function recordSession(s: FinishedSession): SessionRecord["task"] {
         ...(isFocus && { segments, taskTime }),
         location: place || coords ? { placeId: place?.id ?? null, label: place?.name ?? null, ...coords } : null,
         breakActivityId: s.breakActivityId,
+        ...(breakLog && { breakLog }),
       });
     } catch (err) {
       console.error("Failed to record session", err);

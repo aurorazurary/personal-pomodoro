@@ -10,6 +10,8 @@ export interface SessionRepository {
   /** Newest first. */
   list(): Promise<SessionRecord[]>;
   importMany(records: SessionRecord[]): Promise<number>;
+  /** Update the place name stored on every session logged at `placeId`. Returns how many changed. */
+  renamePlace(placeId: string, name: string): Promise<number>;
   clear(): Promise<void>;
 }
 
@@ -30,6 +32,20 @@ export function createIndexedDbRepository(): SessionRepository {
       await Promise.all([...records.map((r) => tx.store.put(r)), tx.done]);
       emitChange<SessionRecord>(CHANGE_EVENT, { type: "reset" });
       return records.length;
+    },
+    async renamePlace(placeId, name) {
+      const tx = (await getDb()).transaction("sessions", "readwrite");
+      let changed = 0;
+      for await (const cursor of tx.store) {
+        const r = cursor.value;
+        if (r.location?.placeId === placeId && r.location.label !== name) {
+          await cursor.update({ ...r, location: { ...r.location, label: name } });
+          changed++;
+        }
+      }
+      await tx.done;
+      if (changed) emitChange<SessionRecord>(CHANGE_EVENT, { type: "reset" });
+      return changed;
     },
     async clear() {
       await (await getDb()).clear("sessions");

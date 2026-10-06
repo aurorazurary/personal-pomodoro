@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { desktop } from "@/lib/desktop";
 import { getNotificationPermission } from "@/lib/notify";
 import { durationMs } from "@/features/timer/modes";
 import { useTimerStore } from "@/features/timer/timerStore";
@@ -88,6 +89,12 @@ export function SettingsDialog({ open, onClose }: Props) {
             </label>
           ))}
           <NotificationSetting checked={draft.notifications} onChange={(on) => set("notifications", on)} />
+          {desktop && (
+            <label className={styles.check}>
+              <input type="checkbox" checked={draft.closeToTray} onChange={(e) => set("closeToTray", e.target.checked)} />
+              Keep running in the system tray when the window is closed
+            </label>
+          )}
         </fieldset>
 
         <fieldset className={styles.group}>

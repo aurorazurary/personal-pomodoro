@@ -28,3 +28,18 @@ describe("IndexedDB session repository", () => {
     expect(await repo.list()).toEqual([]);
   });
 });
+
+describe("renamePlace", () => {
+  it("updates the stored place name on that place's sessions only", async () => {
+    const repo = createIndexedDbRepository();
+    await repo.clear();
+    const at = (id: string, placeId: string, label: string) => ({
+      ...record(id, `2026-10-06T0${id.length}:00:00Z`),
+      location: { placeId, label },
+    });
+    await repo.importMany([at("a", "lib", "Library"), at("bb", "lib", "Library"), at("ccc", "home", "Home")]);
+    expect(await repo.renamePlace("lib", "COM1 library")).toBe(2);
+    const labels = Object.fromEntries((await repo.list()).map((r) => [r.id, r.location?.label]));
+    expect(labels).toEqual({ a: "COM1 library", bb: "COM1 library", ccc: "Home" });
+  });
+});

@@ -1,0 +1,26 @@
+.editor {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  width: 100%;
+}
+
+.editor input {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.9rem;
+  padding: 6px 10px;
+}
+
+.editor .btn {
+  padding: 6px 12px;
+  font-size: 0.85rem;
+}
+
+.error {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--warn);
+  font-size: 0.8rem;
+}

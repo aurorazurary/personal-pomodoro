@@ -19,3 +19,32 @@
   color: var(--text);
   box-shadow: var(--shadow-sm);
 }
+
+.tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Dot on the tab whose session is in progress (pulses while running). */
+.live {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.pulse {
+  animation: live-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes live-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pulse {
+    animation: none;
+  }
+}

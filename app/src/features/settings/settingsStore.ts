@@ -14,6 +14,8 @@ export interface Settings {
   notifications: boolean;
   /** Also attach GPS coordinates to each session (asks for permission). */
   recordCoordinates: boolean;
+  /** Desktop app: closing the window hides it to the system tray instead of quitting. */
+  closeToTray: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -26,6 +28,7 @@ export const DEFAULT_SETTINGS: Settings = {
   sound: true,
   notifications: false,
   recordCoordinates: false,
+  closeToTray: true,
 };
 
 interface SettingsStore {

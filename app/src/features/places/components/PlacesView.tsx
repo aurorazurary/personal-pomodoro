@@ -4,6 +4,7 @@ import { formatHours } from "../formatHours";
 import { usePlacesStore } from "../placesStore";
 import { TIERS, timeByPlace } from "../placeStats";
 import { PlaceMap, type MapTarget } from "./PlaceMap";
+import { PlaceNameEditor } from "./PlaceNameEditor";
 import { PlacePositioner } from "./PlacePositioner";
 import styles from "./PlacesView.module.css";
 
@@ -17,6 +18,7 @@ export function PlacesView() {
   /** Where the place was before this edit, so Cancel can put it back. */
   const [original, setOriginal] = useState<{ lat?: number; lon?: number }>({});
   const [flyTo, setFlyTo] = useState<MapTarget | null>(null);
+  const [renamingId, setRenamingId] = useState<string | null>(null);
 
   const rows = timeByPlace(sessions, places);
   const totalHours = rows.reduce((n, r) => n + r.hours, 0);
@@ -84,6 +86,14 @@ export function PlacesView() {
         <ul className={styles.rows}>
           {rows.map((r) => {
             const onMap = r.lat !== undefined;
+            if (r.placeId && r.placeId === renamingId) {
+              return (
+                <li key={r.key} className={styles.row}>
+                  <PinGlyph tier={r.tier} />
+                  <PlaceNameEditor id={r.placeId} name={r.name} onDone={() => setRenamingId(null)} />
+                </li>
+              );
+            }
             return (
               <li key={r.key} className={`${styles.row} ${r.placeId === placingId ? styles.rowActive : ""}`}>
                 <PinGlyph tier={r.tier} />
@@ -104,13 +114,18 @@ export function PlacesView() {
                     deleted
                   </span>
                 ) : (
-                  <button
-                    className="btn-link"
-                    onClick={() => startPlacing(r.placeId!)}
-                    disabled={placingId !== null && placingId !== r.placeId}
-                  >
-                    {onMap ? "Move" : "Set on map"}
-                  </button>
+                  <span className={styles.rowActions}>
+                    <button className="btn-link" onClick={() => setRenamingId(r.placeId)} disabled={placingId !== null}>
+                      Rename
+                    </button>
+                    <button
+                      className="btn-link"
+                      onClick={() => startPlacing(r.placeId!)}
+                      disabled={placingId !== null && placingId !== r.placeId}
+                    >
+                      {onMap ? "Move" : "Set on map"}
+                    </button>
+                  </span>
                 )}
               </li>
             );

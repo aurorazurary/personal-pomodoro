@@ -33,6 +33,11 @@ function describeWork(s: SessionRecord) {
   if (s.taskTime && s.taskTime.length > 1) {
     return s.taskTime.map((t) => `${t.taskTitle ?? "No task"} ${Math.round(t.minutes)}m`).join(" → ");
   }
+  if (s.breakLog) {
+    const done = s.breakLog.done.map((d) => d.title).join(", ");
+    const note = s.breakLog.note ? `“${s.breakLog.note}”` : "";
+    return [done, note].filter(Boolean).join(" · ");
+  }
   return s.task?.title ?? findActivity(s.breakActivityId)?.title ?? "—";
 }
 

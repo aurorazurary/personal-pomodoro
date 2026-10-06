@@ -16,6 +16,8 @@ interface PlacesStore {
   add: (name: string) => void;
   remove: (id: string) => void;
   select: (id: string | null) => void;
+  /** Rename a place. Returns an error message (e.g. name taken) or null on success. */
+  rename: (id: string, name: string) => string | null;
   setPosition: (id: string, lat: number, lon: number) => void;
   /** Put a place back to an earlier position, or off the map if it had none (used by Cancel). */
   restorePosition: (id: string, previous: { lat?: number; lon?: number }) => void;
@@ -44,6 +46,14 @@ export const usePlacesStore = create<PlacesStore>()(
           currentPlaceId: s.currentPlaceId === id ? null : s.currentPlaceId,
         })),
       select: (id) => set({ currentPlaceId: id }),
+      rename: (id, name) => {
+        const trimmed = name.trim();
+        if (!trimmed) return "Name can't be empty.";
+        const clash = get().places.find((p) => p.id !== id && p.name.toLowerCase() === trimmed.toLowerCase());
+        if (clash) return `You already have a place called "${clash.name}".`;
+        set((s) => ({ places: s.places.map((p) => (p.id === id ? { ...p, name: trimmed } : p)) }));
+        return null;
+      },
       setPosition: (id, lat, lon) =>
         set((s) => ({
           places: s.places.map((p) =>

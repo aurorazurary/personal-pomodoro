@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { selectCurrentPlace, usePlacesStore } from "../placesStore";
+import { PlaceNameEditor } from "./PlaceNameEditor";
 import styles from "./PlacePicker.module.css";
 
 /** Compact "where am I" switcher. The chosen place is saved with each session. */
@@ -9,6 +10,7 @@ export function PlacePicker() {
   const { add, remove, select } = usePlacesStore.getState();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
+  const [renamingId, setRenamingId] = useState<string | null>(null);
   const root = useRef<HTMLDivElement>(null);
 
   // Close on outside click or Escape.
@@ -17,14 +19,15 @@ export function PlacePicker() {
     const onPointer = (e: PointerEvent) => {
       if (!root.current?.contains(e.target as Node)) setOpen(false);
     };
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    // Escape first cancels a rename (handled by the editor), then closes the menu.
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !renamingId && setOpen(false);
     document.addEventListener("pointerdown", onPointer);
     document.addEventListener("keydown", onKey);
     return () => {
       document.removeEventListener("pointerdown", onPointer);
       document.removeEventListener("keydown", onKey);
     };
-  }, [open]);
+  }, [open, renamingId]);
 
   const choose = (id: string | null) => {
     select(id);
@@ -58,21 +61,30 @@ export function PlacePicker() {
       {open && (
         <div className={styles.menu}>
           <ul role="listbox" aria-label="Saved places">
-            {places.map((p) => (
-              <li key={p.id} className={styles.option}>
-                <button
-                  role="option"
-                  aria-selected={p.id === current?.id}
-                  className={p.id === current?.id ? styles.selected : undefined}
-                  onClick={() => choose(p.id)}
-                >
-                  {p.name}
-                </button>
-                <button className={styles.remove} onClick={() => remove(p.id)} aria-label={`Remove ${p.name}`}>
-                  ✕
-                </button>
-              </li>
-            ))}
+            {places.map((p) =>
+              p.id === renamingId ? (
+                <li key={p.id} className={styles.renaming}>
+                  <PlaceNameEditor id={p.id} name={p.name} onDone={() => setRenamingId(null)} />
+                </li>
+              ) : (
+                <li key={p.id} className={styles.option}>
+                  <button
+                    role="option"
+                    aria-selected={p.id === current?.id}
+                    className={p.id === current?.id ? styles.selected : undefined}
+                    onClick={() => choose(p.id)}
+                  >
+                    {p.name}
+                  </button>
+                  <button className={styles.remove} onClick={() => setRenamingId(p.id)} aria-label={`Rename ${p.name}`} title="Rename">
+                    ✎
+                  </button>
+                  <button className={styles.remove} onClick={() => remove(p.id)} aria-label={`Remove ${p.name}`} title="Remove">
+                    ✕
+                  </button>
+                </li>
+              ),
+            )}
             {current && (
               <li className={styles.option}>
                 <button role="option" aria-selected={false} className={styles.none} onClick={() => choose(null)}>

@@ -15,8 +15,9 @@ const CONTROLS = 'button, a, input[type="checkbox"], input[type="radio"], [role=
  * by mouse/touch gets the timer shortcut instead. (`:focus-visible` can't be used for this:
  * the browser flips it to "keyboard" on the very Space keydown we're handling.)
  */
-export function useKeyboardShortcuts(): void {
+export function useKeyboardShortcuts(enabled = true): void {
   useEffect(() => {
+    if (!enabled) return;
     let pointerDown = false;
     let pointerFocused: Element | null = null;
     let swallowSpaceKeyUp = false;
@@ -70,5 +71,5 @@ export function useKeyboardShortcuts(): void {
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
     };
-  }, []);
+  }, [enabled]);
 }

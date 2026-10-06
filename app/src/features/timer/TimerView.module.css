@@ -20,3 +20,48 @@
   color: var(--muted);
   font-size: 0.85rem;
 }
+
+/* "Focus is running · 12:34 · Back to it" when previewing another timer page. */
+.otherRunning {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 10px;
+  margin: 14px 0 0;
+  padding: 6px 14px;
+  border-radius: var(--radius-pill);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  font-size: 0.88rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.otherRunning a {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.otherDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.preview {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+}
+
+.preview .btn {
+  min-width: 180px;
+  font-size: 1.05rem;
+}
+
+.previewNote {
+  margin: 0;
+  max-width: 320px;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
