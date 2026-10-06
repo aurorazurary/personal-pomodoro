@@ -180,7 +180,7 @@ Thin wrappers; each composes `TimerView` or a feature view.
 | `hooks/useRemaining.ts` | Live remaining ms for the current session |
 | `hooks/useTimerTicker.ts` | App-wide: calls `complete()` when `endAt` is reached (works on any page) |
 | `hooks/useModeRouteSync.ts` | Keeps URL and timer mode in sync (store is source of truth; first visit honours the URL if idle) |
-| `hooks/useKeyboardShortcuts.ts` | Space = start/pause, R = reset, S = skip (ignored in inputs/dialogs) |
+| `hooks/useKeyboardShortcuts.ts` | Space = start/pause, R = reset, S = skip (ignored in text fields/dialogs). Tracks which control was focused by mouse/touch: Space only operates a control reached with Tab; otherwise it's the timer shortcut, so a clicked checkbox or button can't be triggered by a later Space (see §6.7) |
 | `components/ModeTabs.tsx` | Focus / Short / Long tabs (sets mode + navigates) |
 | `components/TimerRing.tsx` | SVG progress ring + clock |
 | `components/TimerControls.tsx` | Reset / Start-Pause-Resume / Skip |
@@ -195,7 +195,7 @@ Thin wrappers; each composes `TimerView` or a feature view.
 | [estimate.ts](src/features/tasks/estimate.ts) | Pure: sessions left across open tasks + minutes incl. short breaks |
 | `components/TaskPanel.tsx` | Task card: form, list, "N sessions left · done around HH:MM" |
 | `components/TaskForm.tsx` | Add task with estimated sessions |
-| `components/TaskItem.tsx` | One task row: finish checkbox, title (click = make active / switch), `done/estimate` (click = edit), delete |
+| `components/TaskItem.tsx` | One task row: finish checkbox (asks "Mark as finished anyway?" when sessions are left; ticks straight away when all are done), title (click = make active / switch), `done/estimate` (click = edit), delete |
 | `components/TaskEditor.tsx` | Inline editor: title, sessions done, estimate (steppers) |
 | `components/Tasks.module.css` | Styles for the above |
 
@@ -485,6 +485,22 @@ sequenceDiagram
   App->>FS: requestPermission → write pending changes
 ```
 
+### 6.7 Keyboard shortcuts vs focused controls
+
+Browsers let Space activate whatever control has focus, and a clicked checkbox or button keeps focus. Before v1.0.1 this meant: click a task's checkbox or title, later press Space to start the timer, and the browser ticked the task as finished (or toggled the active task) instead.
+
+How it works now (`useKeyboardShortcuts.ts`):
+
+1. A capture-phase `pointerdown` + `focusin` pair records the element that received focus from a mouse/touch.
+2. Pressing Tab clears that record (the user is navigating by keyboard).
+3. On Space: if the focused control is the mouse-focused one (or nothing interactive is focused), Space is the timer shortcut and the browser's default action is cancelled on keydown and keyup. If the user reached the control with Tab, Space operates it as normal.
+
+`:focus-visible` can't be used for this check: Chromium switches to "keyboard modality" on the Space keydown itself, so the clicked control already matches `:focus-visible` when the handler runs.
+
+As a second safety net, ticking a task that still has sessions left shows an inline confirmation in the row.
+
+Verified with real input events in headless Edge via CDP (`Input.dispatchMouseEvent` / `Input.dispatchKeyEvent`); synthetic `element.click()` / `dispatchEvent` can't reproduce focus behaviour.
+
 ## 7. UI and design system
 
 - **Tokens** in [tokens.css](src/styles/tokens.css): change colours/fonts there, not in components.
@@ -524,7 +540,7 @@ No analytics, accounts or API keys.
 | `history/sessionRepository.test.ts` | IndexedDB add/list/clear (fake-indexeddb) |
 | `places/placeStats.test.ts` | Hour bands, per-place totals, deleted places |
 
-Not covered yet: React components, most store action sequences, export/import round-trip, map behaviour, the backup writer (verified manually in the browser, with an OPFS file handle standing in for the save dialog). Manual testing used `test-data/map-demo.json` on a throwaway port (`npm run dev -- --port 5199`, or the production build with `npm run preview -- --port 5198`) so real data isn't touched.
+Not covered yet: React components (including the Space-vs-focused-control behaviour, verified manually with real input in headless Edge, §6.7), most store action sequences, export/import round-trip, map behaviour, the backup writer (verified manually in the browser, with an OPFS file handle standing in for the save dialog). Manual testing used `test-data/map-demo.json` on a throwaway port (`npm run dev -- --port 5199`, or the production build with `npm run preview -- --port 5198`) so real data isn't touched.
 
 Desktop app checks: launch with a throwaway profile and remote debugging, e.g.
 `release/win-unpacked/Pomodoro.exe --remote-debugging-port=9333 --user-data-dir=<temp folder>`, then inspect the page through the Chrome DevTools Protocol (open `http://127.0.0.1:9333`, or `chrome://inspect` in Edge/Chrome). This is how routing, storage, the backup API, notifications and map rendering were verified in the packaged exe. **Always test the production build** (`npm run preview` or the exe) before a release: the empty-map bug only appeared there, not in the dev server.
