@@ -12,8 +12,13 @@
   cursor: crosshair;
 }
 
+/*
+ * Never set `position` on the pin: MapLibre places markers with `position: absolute; top: 0; left: 0`
+ * plus a transform. Overriding it (e.g. `relative`) lays pins out in normal flow, so each pin gets an
+ * extra fixed offset and they drift relative to the map when zooming. MapLibre's `absolute` also
+ * serves as the containing block for the ground shadow.
+ */
 .pin {
-  position: relative;
   width: 30px;
   height: 40px;
   cursor: pointer;

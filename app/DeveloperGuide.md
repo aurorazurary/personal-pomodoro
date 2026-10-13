@@ -246,7 +246,7 @@ Thin wrappers; each composes `TimerView` or a feature view.
 | `components/PlacePicker.tsx` | Location pin dropdown on the timer page: pick / add / rename (✎) / remove places |
 | `components/PlacesView.tsx` | Places page: legend, positioner banner, map, list with Rename / Set on map / Move |
 | `components/PlacePositioner.tsx` | Banner while placing: address search, current location, Cancel / Done |
-| `components/PlaceMap.tsx` | MapLibre map: registers the bundled worker (`setWorkerUrl`), fetches and simplifies the OpenFreeMap style, draws tier-coloured pins (lifted while placing), tooltips, click-to-place, drag, fit-to-pins, resize handling |
+| `components/PlaceMap.tsx` | MapLibre map (pins are HTML markers: never set `position` on them, see `PlaceMap.module.css`, or they drift when zooming): registers the bundled worker (`setWorkerUrl`), fetches and simplifies the OpenFreeMap style, draws tier-coloured pins (lifted while placing), tooltips, click-to-place, drag, fit-to-pins, resize handling |
 | `*.module.css`, `placeStats.test.ts` | Styles, tests |
 
 ### 4.10 `src/features/settings/`
