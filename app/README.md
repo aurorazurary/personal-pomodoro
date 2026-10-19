@@ -24,7 +24,7 @@ Download from the repo's **Releases** page:
 
 The exe isn't code-signed, so Windows SmartScreen may say "Windows protected your PC": click **More info → Run anyway**.
 
-The desktop app keeps its own data (in `%APPDATA%\Pomodoro`), separate from the browser version. To move data across: Export JSON in one, Import in the other (or point both at the same backup file).
+The desktop app keeps its own data (in `%APPDATA%\personal-pomodoro`), separate from the browser version. To move data across: Export JSON in one, Import in the other (or point both at the same backup file).
 
 Build it yourself:
 

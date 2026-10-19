@@ -36,10 +36,15 @@ export function PlacePositioner({ place, onPick, onDone, onCancel }: Props) {
 
   const useMyLocation = async () => {
     setStatus("Getting your location…");
-    const coords = await getCoordinates(10_000);
+    const coords = await getCoordinates({ timeoutMs: 15_000, precise: true });
     if (coords) {
       onPick(coords.lat, coords.lon);
-      setStatus(null);
+      // Laptops locate by Wi-Fi/IP, often only to within tens or hundreds of metres; say so.
+      setStatus(
+        coords.accuracyM <= 50
+          ? `Located to within about ±${coords.accuracyM} m. Drag the pin to fine-tune.`
+          : `Your device could only locate you to within about ±${coords.accuracyM} m. Drag the pin to the exact spot, or search the address.`,
+      );
     } else {
       setStatus("Couldn't get your location (permission denied or unavailable).");
     }

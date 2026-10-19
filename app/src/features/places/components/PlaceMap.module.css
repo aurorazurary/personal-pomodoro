@@ -8,6 +8,11 @@
   font-family: var(--font-body);
 }
 
+.host {
+  position: absolute;
+  inset: 0;
+}
+
 .placing :global(.maplibregl-canvas-container) {
   cursor: crosshair;
 }

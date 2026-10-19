@@ -129,7 +129,7 @@ Paths are relative to `app/`.
 
 Notes:
 
-- The desktop origin `app://pomodoro` is a **different origin** from `http://localhost:5173`, so the desktop app has its own storage (in `%APPDATA%\Pomodoro`). Uninstalling keeps it.
+- The desktop origin `app://pomodoro` is a **different origin** from `http://localhost:5173`, so the desktop app has its own storage (in `%APPDATA%\personal-pomodoro`). Uninstalling keeps it.
 - MapLibre's web worker must be bundled explicitly (`maplibre-gl-worker.mjs?worker&url` + `setWorkerUrl` in `PlaceMap.tsx`, `worker.format: "es"` in Vite). Without it, production builds (web and desktop) show an empty map.
 - Not code-signed (SmartScreen warning). A signing certificate would remove it.
 
@@ -245,8 +245,8 @@ Thin wrappers; each composes `TimerView` or a feature view.
 | [formatHours.ts](src/features/places/formatHours.ts) | "3.5 h" / "45 min" formatting |
 | `components/PlacePicker.tsx` | Location pin dropdown on the timer page: pick / add / rename (✎) / remove places |
 | `components/PlacesView.tsx` | Places page: legend, positioner banner, map, list with Rename / Set on map / Move |
-| `components/PlacePositioner.tsx` | Banner while placing: address search, current location, Cancel / Done |
-| `components/PlaceMap.tsx` | MapLibre map (pins are HTML markers: never set `position` on them, see `PlaceMap.module.css`, or they drift when zooming): registers the bundled worker (`setWorkerUrl`), fetches and simplifies the OpenFreeMap style, draws tier-coloured pins (lifted while placing), tooltips, click-to-place, drag, fit-to-pins, resize handling |
+| `components/PlacePositioner.tsx` | Banner while placing: address search, current location (fresh high-accuracy reading, reports ±metres and warns when it's coarse), Cancel / Done |
+| `components/PlaceMap.tsx` | MapLibre map (pins are HTML markers: never set `position` on them, see `PlaceMap.module.css`, or they drift when zooming; MapLibre renders into an inner element React never re-renders, because React would wipe MapLibre's classes; clicking to place zooms to level 17 for precision): registers the bundled worker (`setWorkerUrl`), fetches and simplifies the OpenFreeMap style, draws tier-coloured pins (lifted while placing), tooltips, click-to-place, drag, fit-to-pins, resize handling |
 | `*.module.css`, `placeStats.test.ts` | Styles, tests |
 
 ### 4.10 `src/features/settings/`
@@ -277,7 +277,7 @@ Thin wrappers; each composes `TimerView` or a feature view.
 | `image.ts` | Downscale photos to ≤1600 px JPEG; blob ⇄ data URL |
 | `sound.ts` | End-of-timer chime via Web Audio (no audio file) |
 | `notify.ts` | Notification permission + show |
-| `location.ts` | Best-effort geolocation with timeout |
+| `location.ts` | Best-effort geolocation. `precise: true` (placing a pin) = fresh high-accuracy fix; default (tagging sessions) allows a 10-min cached, normal-accuracy fix. Laptops locate via Wi-Fi/IP: expect ±20–1000 m, so it can't tell spots within one room apart |
 | `geocode.ts` | Address search (OpenStreetMap Nominatim) |
 | `download.ts` | Save JSON as a download |
 | `useColorScheme.ts` | Tracks the OS light/dark preference |
@@ -293,7 +293,7 @@ Thin wrappers; each composes `TimerView` or a feature view.
 
 ### 5.1 Where data physically lives
 
-Nothing is sent to a server. Everything is stored **in the browser profile** that opened the app, under the app's **origin** (protocol + host + port, e.g. `http://localhost:5173`). The desktop app is its own "browser profile": origin `app://pomodoro`, files under `%APPDATA%\Pomodoro` (kept on uninstall).
+Nothing is sent to a server. Everything is stored **in the browser profile** that opened the app, under the app's **origin** (protocol + host + port, e.g. `http://localhost:5173`). The desktop app is its own "browser profile": origin `app://pomodoro`, files under `%APPDATA%\personal-pomodoro` (kept on uninstall).
 
 | Storage | What | Size / type | Survives closing the browser? |
 |---|---|---|---|

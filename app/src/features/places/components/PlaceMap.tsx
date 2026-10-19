@@ -11,6 +11,9 @@ import styles from "./PlaceMap.module.css";
 
 maplibregl.setWorkerUrl(workerUrl);
 
+/** Zoom level the map moves to when placing a pin by clicking, so it can be positioned precisely. */
+const PRECISE_ZOOM = 17;
+
 /** Used when no place has a position yet. */
 const DEFAULT_CENTER: [number, number] = [103.8198, 1.3521]; // Singapore (lon, lat)
 const DEFAULT_ZOOM = 10.5;
@@ -154,7 +157,11 @@ export function PlaceMap({ rows, placingId, onPlace, flyTo }: Props) {
     el.addEventListener("wheel", markMoved, { passive: true });
 
     map.on("click", (e: maplibregl.MapMouseEvent) => {
-      if (latest.current.placingId) latest.current.onPlace(e.lngLat.lat, e.lngLat.lng);
+      if (!latest.current.placingId) return;
+      latest.current.onPlace(e.lngLat.lat, e.lngLat.lng);
+      // A click when zoomed out is coarse (one pixel can be tens of metres): zoom in on the spot so
+      // the pin can be fine-tuned by dragging.
+      if (map.getZoom() < PRECISE_ZOOM) map.flyTo({ center: e.lngLat, zoom: PRECISE_ZOOM, duration: 600 });
     });
 
     const observer = new ResizeObserver(() => map.resize());
@@ -215,5 +222,11 @@ export function PlaceMap({ rows, placingId, onPlace, flyTo }: Props) {
     if (flyTo && map) map.flyTo({ center: [flyTo.lon, flyTo.lat], zoom: Math.max(map.getZoom(), 15.5) });
   }, [flyTo]);
 
-  return <div ref={container} className={`${styles.wrap} ${placingId ? styles.placing : ""}`} />;
+  // MapLibre adds its own classes to the element it renders into, so give it an inner element that
+  // React never re-renders; React-controlled classes (placing mode) go on the wrapper.
+  return (
+    <div className={`${styles.wrap} ${placingId ? styles.placing : ""}`}>
+      <div ref={container} className={styles.host} />
+    </div>
+  );
 }
