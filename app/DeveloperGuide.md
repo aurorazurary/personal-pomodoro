@@ -654,4 +654,4 @@ Grouped by area, roughly most impactful first.
    `gh release create v<version> release/Pomodoro-Setup-<version>.exe release/Pomodoro-Portable-<version>.exe --title "Pomodoro <version>" --notes "<what changed>"`
 7. Update this guide and the README for anything that changed.
 
-Released so far: **v1.0.0** (first desktop release), **v1.1.0** (system tray, break log, place renaming, browse timer pages without stopping, Space-shortcut fix).
+Released so far: **v1.0.0** (first desktop release), **v1.1.0** (system tray, break log, place renaming, browse timer pages without stopping, Space-shortcut fix), **v1.1.1** (map pin drift fix, precise place positioning, no finish-time estimate).
