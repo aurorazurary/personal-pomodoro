@@ -21,7 +21,7 @@ export function PlacesView() {
   const [renamingId, setRenamingId] = useState<string | null>(null);
 
   const rows = timeByPlace(sessions, places);
-  const totalHours = rows.reduce((n, r) => n + r.hours, 0);
+  const totalSessions = rows.reduce((n, r) => n + r.sessions, 0);
   const placing = places.find((p) => p.id === placingId) ?? null;
   const unplaced = rows.filter((r) => r.placeId && r.lat === undefined);
 
@@ -45,10 +45,13 @@ export function PlacesView() {
     <section className="card">
       <div className={styles.head}>
         <h2>Places</h2>
-        <span className={styles.total}>{formatHours(totalHours)} focused in total</span>
+        <span className={styles.total}>
+          {totalSessions} session{totalSessions === 1 ? "" : "s"} in total
+        </span>
       </div>
 
-      <ul className={styles.legend} aria-label="Pin colours by focus hours">
+      <ul className={styles.legend} aria-label="Pin colours by completed focus sessions">
+        <li className={styles.legendTitle}>Sessions:</li>
         {TIERS.map((t, i) => (
           <li key={t.label}>
             <PinGlyph tier={i} />
@@ -106,8 +109,8 @@ export function PlacesView() {
                   {r.name}
                 </button>
                 <span className={styles.value}>
-                  {formatHours(r.hours)}
-                  <span className={styles.meta}> · {r.sessions}</span>
+                  {r.sessions} session{r.sessions === 1 ? "" : "s"}
+                  <span className={styles.meta}> · {formatHours(r.hours)}</span>
                 </span>
                 {!r.placeId ? (
                   <span className={styles.meta} title="This place was deleted; its sessions still count">

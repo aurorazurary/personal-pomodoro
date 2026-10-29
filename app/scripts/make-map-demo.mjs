@@ -1,5 +1,5 @@
 // Generates test-data/map-demo.json: an importable export (History → Import) with places
-// spread across every hour band, so the Places map shows all six pin colours.
+// spread across every session band, so the Places map shows all six pin colours.
 //
 //   node scripts/make-map-demo.mjs
 //
@@ -9,14 +9,14 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const PLACES = [
-  // id, name, lat, lon, target focus hours (one per band, plus one unplaced)
-  { id: "demo-home", name: "Home desk (demo)", lat: 1.3151, lon: 103.7652, hours: 620 }, // 500+ h
-  { id: "demo-clb", name: "Central Library (demo)", lat: 1.29651, lon: 103.77304, hours: 300 }, // 250–500 h
-  { id: "demo-com1", name: "COM1 study area (demo)", lat: 1.29497, lon: 103.77365, hours: 160 }, // 100–250 h
-  { id: "demo-utown", name: "UTown study room (demo)", lat: 1.30443, lon: 103.77363, hours: 70 }, // 50–100 h
-  { id: "demo-scilib", name: "Science Library (demo)", lat: 1.29595, lon: 103.78029, hours: 25 }, // 10–50 h
-  { id: "demo-cafe", name: "Cafe at Clementi (demo)", lat: 1.31495, lon: 103.76447, hours: 4 }, // 0–10 h
-  { id: "demo-hall", name: "Hall study room (demo, not on map)", hours: 12 }, // no position: tests "Set on map"
+  // id, name, lat, lon, completed focus sessions (one per band, plus one unplaced)
+  { id: "demo-home", name: "Home desk (demo)", lat: 1.3151, lon: 103.7652, sessions: 300 }, // 200+
+  { id: "demo-clb", name: "Central Library (demo)", lat: 1.29651, lon: 103.77304, sessions: 150 }, // 100–200
+  { id: "demo-com1", name: "COM1 study area (demo)", lat: 1.29497, lon: 103.77365, sessions: 75 }, // 50–100
+  { id: "demo-utown", name: "UTown study room (demo)", lat: 1.30443, lon: 103.77363, sessions: 35 }, // 20–50
+  { id: "demo-scilib", name: "Science Library (demo)", lat: 1.29595, lon: 103.78029, sessions: 12 }, // 5–20
+  { id: "demo-cafe", name: "Cafe at Clementi (demo)", lat: 1.31495, lon: 103.76447, sessions: 3 }, // 0–5
+  { id: "demo-hall", name: "Hall study room (demo, not on map)", sessions: 8 }, // no position: tests "Set on map"
 ];
 
 const TASKS = [
@@ -40,7 +40,7 @@ const round1 = (n) => Math.round(n * 10) / 10;
 // 1. Runs of 1–4 back-to-back pomodoros, each at one place on one task.
 const runs = [];
 for (const place of PLACES) {
-  let left = Math.round((place.hours * 60) / FOCUS_MIN);
+  let left = place.sessions;
   while (left > 0) {
     const n = Math.min(left, 1 + Math.floor(rand() * 4));
     runs.push({ place, task: pick(TASKS), n });
@@ -134,6 +134,6 @@ const focus = sessions.filter((s) => s.mode === "focus");
 console.log(`Wrote ${out}`);
 console.log(`${focus.length} pomodoros + ${sessions.length - focus.length} breaks over ${Math.ceil(runs.length / 3)} days`);
 for (const p of PLACES) {
-  const h = focus.filter((s) => s.location.placeId === p.id).length * (FOCUS_MIN / 60);
-  console.log(`  ${p.name.padEnd(40)} ${h.toFixed(1).padStart(6)} h`);
+  const n = focus.filter((s) => s.location.placeId === p.id).length;
+  console.log(`  ${p.name.padEnd(40)} ${String(n).padStart(4)} sessions`);
 }

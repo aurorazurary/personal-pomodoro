@@ -49,7 +49,7 @@ src/
     ShortBreakPage.tsx     /short-break  timer + relaxation activities
     LongBreakPage.tsx      /long-break   timer + relaxation activities
     HistoryPage.tsx        /history      study sessions (with photos) + timer log
-    PlacesPage.tsx         /places       map of places, pins shaded by focus hours
+    PlacesPage.tsx         /places       map of places, pins shaded by focus sessions
   features/
     timer/                 modes registry, pure engine, store, hooks, timer UI
     tasks/                 task store, estimate logic, task panel + inline task editor
@@ -85,7 +85,7 @@ Data lives in the browser (localStorage + IndexedDB), which is wiped if you clea
 
 ## Test data
 
-`test-data/map-demo.json` is an importable export with ~2,900 pomodoros over a year at seven places: one in each hour band (0–10 … 500+ h) plus one with no map position, so the Places map shows every pin colour and the "Set on map" flow. Some pomodoros switch task half-way. Import it via History → Import. Every id starts with `demo-`, and all names end in "(demo)".
+`test-data/map-demo.json` is an importable export with ~580 pomodoros over 11 weeks at seven places: one in each session band (0–5 … 200+) plus one with no map position, so the Places map shows every pin colour and the "Set on map" flow. Some pomodoros switch task half-way. Import it via History → Import. Every id starts with `demo-`, and all names end in "(demo)".
 
 Regenerate it with `npm run demo:map` (script: `scripts/make-map-demo.mjs`).
 
@@ -141,7 +141,7 @@ Everything is stored in IndexedDB in the browser. History → **Export JSON** do
 
 Why IndexedDB rather than writing a JSON file directly: a web page can't silently write files to disk, and IndexedDB handles a growing log and photos far better than localStorage. Photos are downscaled to 1600 px before storing.
 
-**Places**: the pin under the timer controls holds your saved places; switch with one click. The **Places** page is a map (MapLibre with OpenFreeMap vector tiles: Positron in light mode, Dark in dark mode; free, no key; all labels except area names are hidden) where each place is a pin filled with its band colour (0–10 / 10–50 / 50–100 / 100–250 / 250–500 / 500+ focus hours); hover a pin for details. Put a place on the map with **Set on map**: click the map, drag the pin, search an address (OpenStreetMap Nominatim, only when you press Search) or use your current location. **Move** repositions a place already on the map. While placing, the pin is drawn "picked up" (bigger, lifted, with a ground shadow); **Done** saves, **Cancel** restores the previous position (or takes a new place back off the map). The list under the map doubles as the text view. Bands live in `features/places/placeStats.ts`, colours in `--tier-1…6` (`styles/tokens.css`, validated as a single-hue ordinal ramp; light → dark = few → many hours in both themes). GPS coordinates on sessions are only attached if you turn them on in Settings.
+**Places**: the pin under the timer controls holds your saved places; switch with one click. The **Places** page is a map (MapLibre with OpenFreeMap vector tiles: Positron in light mode, Dark in dark mode; free, no key; all labels except area names are hidden) where each place is a pin filled with its band colour, by completed focus sessions there (0–5 / 5–20 / 20–50 / 50–100 / 100–200 / 200+); hover a pin for details. Put a place on the map with **Set on map**: click the map, drag the pin, search an address (OpenStreetMap Nominatim, only when you press Search) or use your current location. **Move** repositions a place already on the map. While placing, the pin is drawn "picked up" (bigger, lifted, with a ground shadow); **Done** saves, **Cancel** restores the previous position (or takes a new place back off the map). The list under the map doubles as the text view. Bands live in `features/places/placeStats.ts`, colours in `--tier-1…6` (`styles/tokens.css`, validated as a single-hue ordinal ramp; light → dark = few → many hours in both themes). GPS coordinates on sessions are only attached if you turn them on in Settings.
 
 **Photos**: a study session with no photos shows just a camera icon; once it has photos they show as thumbnails with a small + to add more.
 

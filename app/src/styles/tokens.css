@@ -32,7 +32,7 @@
   --accent: var(--focus);
   --accent-soft: var(--focus-soft);
 
-  /* Place-time bands (0–10 h … 500+ h): one hue, light → dark. Validated as an ordinal ramp on the card surface. */
+  /* Place bands by completed focus sessions (0–5 … 200+): one hue, light → dark. Validated as an ordinal ramp on the card surface. */
   --tier-1: #86b6ef;
   --tier-2: #5598e7;
   --tier-3: #2a78d6;

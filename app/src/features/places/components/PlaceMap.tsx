@@ -86,10 +86,10 @@ function tooltipContent(row: PlaceTime): HTMLElement {
   const name = document.createElement("strong");
   name.textContent = row.name;
   const detail = document.createElement("div");
-  detail.textContent = `${formatHours(row.hours)} · ${row.sessions} session${row.sessions === 1 ? "" : "s"}`;
+  detail.textContent = `${row.sessions} session${row.sessions === 1 ? "" : "s"} · ${formatHours(row.hours)}`;
   const band = document.createElement("div");
   band.className = styles.band;
-  band.textContent = `${TIERS[row.tier].label} band`;
+  band.textContent = `${TIERS[row.tier].label} sessions band`;
   root.append(name, detail, band);
   return root;
 }
@@ -188,7 +188,7 @@ export function PlaceMap({ rows, placingId, onPlace, flyTo }: Props) {
   }, [scheme]);
 
   // Keep markers in sync with the data (rebuilt only when positions, bands or the placing state change).
-  const markerKey = placed.map((r) => `${r.key}:${r.lat},${r.lon}:${r.tier}:${r.hours}:${r.name}`).join("|");
+  const markerKey = placed.map((r) => `${r.key}:${r.lat},${r.lon}:${r.tier}:${r.sessions}:${r.hours}:${r.name}`).join("|");
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;

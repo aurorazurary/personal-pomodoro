@@ -32,7 +32,7 @@ Pages (one route each):
 | `/short-break` | Short break | Timer + evidence-based relaxation activities |
 | `/long-break` | Long break | Timer + relaxation activities (different ordering) |
 | `/history` | History | Study sessions per day (with photos) + raw timer log, export/import |
-| `/places` | Places | Map of study places, pins shaded by total focus hours |
+| `/places` | Places | Map of study places, pins shaded by completed focus sessions |
 
 `/` and unknown URLs redirect to the current timer mode's page.
 
@@ -143,7 +143,7 @@ Notes:
 | [package.json](package.json) | Dependencies and scripts |
 | [README.md](README.md) | User-facing overview, run instructions, export format, sources |
 | `DeveloperGuide.md` | This file |
-| [scripts/make-map-demo.mjs](scripts/make-map-demo.mjs) | Generates the demo export: ~2,900 pomodoros over a year at 7 places (one per hour band + one unplaced); seeded PRNG so output is stable |
+| [scripts/make-map-demo.mjs](scripts/make-map-demo.mjs) | Generates the demo export: ~580 pomodoros over 11 weeks at 7 places (one per session band + one unplaced); seeded PRNG so output is stable |
 | [test-data/map-demo.json](test-data/map-demo.json) | The generated demo file (import via History → Import). All ids start with `demo-` |
 | `../.claude/launch.json` | Dev-server configs for the Claude desktop preview (5173 main, 5199 throwaway test copy, 5198 production preview) |
 
@@ -241,7 +241,7 @@ Thin wrappers; each composes `TimerView` or a feature view.
 | [placesStore.ts](src/features/places/placesStore.ts) | Saved places (`id`, `name`, optional `lat`/`lon`) + current place (persisted). `add`, `remove`, `select`, `rename` (rejects empty/duplicate names), `setPosition`, `restorePosition` (Cancel), `importMany` |
 | [renamePlace.ts](src/features/places/renamePlace.ts) | Renames a place everywhere: the store and the name copied onto its past sessions (`sessionRepository.renamePlace`) |
 | `components/PlaceNameEditor.tsx` | Inline rename box (Enter saves, Escape cancels, shows "already have a place called…") |
-| [placeStats.ts](src/features/places/placeStats.ts) | Pure: focus hours per place and the **6 hour bands** (`TIERS`, `tierFor`) |
+| [placeStats.ts](src/features/places/placeStats.ts) | Pure: completed focus sessions (and time) per place and the **6 session bands** 0–5 / 5–20 / 20–50 / 50–100 / 100–200 / 200+ (`TIERS`, `tierFor`). Skipped sessions add time but don't count as sessions |
 | [formatHours.ts](src/features/places/formatHours.ts) | "3.5 h" / "45 min" formatting |
 | `components/PlacePicker.tsx` | Location pin dropdown on the timer page: pick / add / rename (✎) / remove places |
 | `components/PlacesView.tsx` | Places page: legend, positioner banner, map, list with Rename / Set on map / Move |
@@ -464,7 +464,7 @@ stateDiagram-v2
 
 ### 6.4 Places map
 
-1. `timeByPlace()` sums focus `activeSeconds` per `location.placeId` (or per label for deleted places) → hours → band (`tierFor`).
+1. `timeByPlace()` counts completed focus sessions (and sums `activeSeconds`) per `location.placeId` (or per label for deleted places) → sessions → band (`tierFor`). Bands were hours until v1.2.0; switched to sessions because hour bands took too long to change colour.
 2. `PlaceMap` fetches the OpenFreeMap style JSON, hides every label except area names, recolours harsh black layers in dark mode, then draws HTML pin markers coloured `var(--tier-n)`.
 3. Placing (Set on map / Move): map click or pin drag calls `setPosition`; **Cancel** calls `restorePosition` with the position saved when placing started.
 
@@ -626,7 +626,7 @@ Grouped by area, roughly most impactful first.
 
 - No component/E2E tests (React Testing Library, Playwright).
 - No linting/formatting config (ESLint/Prettier) or CI.
-- The demo JSON (2.2 MB) is committed; it could be generated on demand instead.
+- The demo JSON (~0.5 MB) is committed; it could be generated on demand instead.
 - Nominatim has a 1 request/second policy; a debounce and a custom User-Agent via a proxy would be needed for wider use.
 
 ## 12. How to extend
@@ -636,7 +636,7 @@ Grouped by area, roughly most impactful first.
 | Add a page | Create `src/pages/XPage.tsx`, add a route in `src/app/App.tsx` (use `lazy` for heavy pages), add a nav link in `AppLayout`'s `navLinks` |
 | Add a timer mode | Add to `MODES` in `features/timer/modes.ts`, add a duration to `Settings` + defaults, create its page and route |
 | Add a break activity | Append to `RELAX_ACTIVITIES` in `features/relax/activities.ts` (add `breathing` phases for the animated guide) |
-| Change hour bands | Edit `TIERS` in `features/places/placeStats.ts`; colours in `--tier-*` (`styles/tokens.css`) |
+| Change the session bands | Edit `TIERS` in `features/places/placeStats.ts`; colours in `--tier-*` (`styles/tokens.css`) |
 | Store the log elsewhere | Implement `SessionRepository` (and the photo repository) and swap the exported instances; keep firing change events so caches update |
 | Change an IndexedDB store | Bump `DB_VERSION` in `lib/db.ts` and add an `if (oldVersion < n)` migration step |
 | Change a persisted store's shape | Bump its `persist` `version` and add a `migrate` function |
